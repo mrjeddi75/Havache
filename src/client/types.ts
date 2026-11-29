@@ -69,6 +69,8 @@ export interface WeatherResponse {
     region?: string;
     country: string;
     timezone: string;
+    latitude: number;
+    longitude: number;
   };
   current: CurrentWeather;
   hourly: HourlyEntry[];

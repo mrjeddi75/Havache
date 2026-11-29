@@ -24,7 +24,7 @@ const AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 
 const MINUTE = 60 * 1000;
-const weatherCache = new TtlCache<WeatherResponse>("weather", 10 * MINUTE);
+const weatherCache = new TtlCache<WeatherResponse>("weather2", 10 * MINUTE);
 const suggestionsCache = new TtlCache<GeocodeSuggestion[]>("suggest", 10 * MINUTE);
 const highlightsCache = new TtlCache<HighlightsResponse>("highlights", 10 * MINUTE);
 // Historical averages barely change within a day — cache generously.
@@ -363,6 +363,8 @@ async function loadWeatherFor(location: GeocodeSuggestion): Promise<WeatherRespo
         region: location.admin1,
         country: location.country,
         timezone: location.timezone,
+        latitude: location.latitude,
+        longitude: location.longitude,
       },
       current: buildCurrent(raw),
       hourly: buildHourly(raw),

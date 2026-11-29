@@ -70,6 +70,11 @@
       </div>
     </header>
 
+    <section class="favorites state-panel--hidden" id="favorites" aria-label="شهرهای من">
+      <h2 class="favorites__title">⭐ شهرهای من</h2>
+      <div class="favorites__list" id="favorites-list"></div>
+    </section>
+
     <section class="quick-cities" aria-label="شهرهای پرطرفدار">
       <h2 class="visually-hidden">انتخاب سریع شهر</h2>
       <div class="quick-cities__grid quick-cities__grid--collapsed" id="quick-cities"></div>
@@ -101,7 +106,19 @@
             </div>
           </div>
           <div class="hero__meta">
-            <div class="hero__location" id="hero-location"></div>
+            <div class="hero__location-row">
+              <div class="hero__location" id="hero-location"></div>
+              <button type="button" class="hero__icon-btn" id="hero-fav" aria-pressed="false" aria-label="افزودن به شهرهای من" title="افزودن به شهرهای من">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8L12 3.5z"/>
+                </svg>
+              </button>
+              <button type="button" class="hero__icon-btn" id="hero-share" aria-label="اشتراک‌گذاری به‌صورت تصویر" title="اشتراک‌گذاری به‌صورت تصویر">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>
+                </svg>
+              </button>
+            </div>
             <div class="hero__feels-like">
               دمای احساس‌شده: <span id="hero-feels-like">--°</span>
             </div>
@@ -212,6 +229,12 @@
           </div>
         </section>
 
+        <!-- Quick answers to everyday questions -->
+        <section class="can-do fade-in" aria-label="امروز می‌شه؟">
+          <h2 class="can-do__title">امروز می‌شه؟</h2>
+          <ul class="can-do__list" id="can-do-list"></ul>
+        </section>
+
         <!-- Hourly + daily forecasts (side by side on desktop, stacked below) -->
         <div class="forecast-row">
           <section class="panel panel--hourly fade-in" aria-label="پیش‌بینی ساعتی">
@@ -233,6 +256,7 @@
             <p class="best-day-callout" id="best-day-callout"></p>
             <p class="weekly-precip" id="weekly-precip"></p>
             <p class="chart-caption chart-caption--rain" id="today-rain-window"></p>
+            <p class="energy-need" id="energy-need" title="درجه‌روز: مجموع فاصله‌ی دمای متوسط هر روز از ۱۸° (گرمایش) یا ۲۴° (سرمایش)"></p>
           </div>
         </section>
       </section>

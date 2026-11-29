@@ -8,6 +8,10 @@ import { mascotSvg } from "./mascot.js";
 import { heatColor } from "./heatColor.js";
 import { windCompassSvg } from "./windCompass.js";
 import { pruneExpiredCache } from "./cache.js";
+import { isFavorite, loadFavorites, loadLastLocation, removeFavorite, saveLastLocation, toggleFavorite } from "./favorites.js";
+import { evaluateActivities } from "./canIDo.js";
+import { computeEnergyNeed } from "./energy.js";
+import { renderShareCard, shareOrDownload } from "./shareImage.js";
 import { getHighlights, getSuggestions, getWeatherByCity, getWeatherByLocation } from "./api.js";
 import type {
   AirQuality,
@@ -48,6 +52,12 @@ const els = {
   heroTemp: document.getElementById("hero-temp") as HTMLElement,
   heroCondition: document.getElementById("hero-condition") as HTMLElement,
   heroLocation: document.getElementById("hero-location") as HTMLElement,
+  heroFav: document.getElementById("hero-fav") as HTMLButtonElement,
+  heroShare: document.getElementById("hero-share") as HTMLButtonElement,
+  favorites: document.getElementById("favorites") as HTMLElement,
+  favoritesList: document.getElementById("favorites-list") as HTMLElement,
+  canDoList: document.getElementById("can-do-list") as HTMLUListElement,
+  energyNeed: document.getElementById("energy-need") as HTMLElement,
   heroFeelsLike: document.getElementById("hero-feels-like") as HTMLElement,
   heroUpdated: document.getElementById("hero-updated") as HTMLElement,
   heroTip: document.getElementById("hero-tip") as HTMLElement,
@@ -432,7 +442,134 @@ function renderDaily(daily: DailyEntry[]): void {
   }
 }
 
+let currentWeather: WeatherResponse | null = null;
+let currentLocation: GeocodeSuggestion | null = null;
+
+function locationFromResponse(data: WeatherResponse): GeocodeSuggestion {
+  const l = data.location;
+  return {
+    name: l.name,
+    admin1: l.region,
+    country: l.country,
+    latitude: l.latitude,
+    longitude: l.longitude,
+    timezone: l.timezone,
+  };
+}
+
+function updateFavoriteButton(): void {
+  const active = currentLocation ? isFavorite(currentLocation) : false;
+  const label = active ? "حذف از شهرهای من" : "افزودن به شهرهای من";
+  els.heroFav.setAttribute("aria-pressed", String(active));
+  els.heroFav.setAttribute("aria-label", label);
+  els.heroFav.title = label;
+}
+
+function renderFavorites(): void {
+  const favorites = loadFavorites();
+  els.favorites.classList.toggle("state-panel--hidden", favorites.length === 0);
+  els.favoritesList.innerHTML = "";
+
+  favorites.forEach((fav, index) => {
+    const chip = document.createElement("span");
+    chip.className = "fav-chip";
+
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "fav-chip__go";
+    go.dataset.index = String(index);
+    go.textContent = fav.name;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "fav-chip__remove";
+    remove.dataset.index = String(index);
+    remove.setAttribute("aria-label", `حذف ${fav.name} از شهرهای من`);
+    remove.textContent = "×";
+
+    chip.append(go, remove);
+    els.favoritesList.appendChild(chip);
+  });
+}
+
+/** Quick yes / careful / no answers to everyday questions, from today's numbers. */
+function renderCanDo(data: WeatherResponse): void {
+  const info = describeWeatherCode(data.current.weatherCode);
+  const activities = evaluateActivities({
+    temperature: data.current.temperature,
+    humidity: data.current.humidity,
+    windSpeed: data.current.windSpeed,
+    uvIndex: data.current.uvIndex,
+    category: info.category,
+    precipToday: data.daily[0]?.precipitationProbability ?? 0,
+    precipTomorrow: data.daily[1]?.precipitationProbability ?? 0,
+    aqi: data.airQuality?.usAqi ?? null,
+  });
+
+  els.canDoList.innerHTML = activities
+    .map(
+      (a) => `
+      <li class="can-tile can-tile--${a.level}">
+        <span class="can-tile__icon" aria-hidden="true">${a.icon}</span>
+        <div class="can-tile__body">
+          <span class="can-tile__title">${a.title}</span>
+          <span class="can-tile__verdict">${a.verdict}</span>
+          <span class="can-tile__reason">${a.reason}</span>
+        </div>
+      </li>`
+    )
+    .join("");
+}
+
+function renderEnergyNeed(daily: DailyEntry[]): void {
+  if (daily.length === 0) {
+    els.energyNeed.textContent = "";
+    return;
+  }
+  const need = computeEnergyNeed(daily);
+  const levelText = { none: "ندارد", low: "کم", medium: "متوسط", high: "زیاد" };
+  const lines: string[] = [];
+
+  if (need.heatingLevel !== "none") {
+    lines.push(
+      `🔥 نیاز به گرمایش این هفته: ${levelText[need.heatingLevel]} (${Math.round(need.heating)} درجه‌روز) · بیشترین در ${formatWeekday(daily[need.peakHeatingIndex].date)}`
+    );
+  }
+  if (need.coolingLevel !== "none") {
+    lines.push(
+      `❄️ نیاز به سرمایش این هفته: ${levelText[need.coolingLevel]} (${Math.round(need.cooling)} درجه‌روز) · بیشترین در ${formatWeekday(daily[need.peakCoolingIndex].date)}`
+    );
+  }
+  if (lines.length === 0) lines.push("🌡️ این هفته به گرمایش یا سرمایش خاصی نیاز نیست.");
+  els.energyNeed.textContent = lines.join("\n");
+}
+
+function buildShareData(data: WeatherResponse) {
+  const info = describeWeatherCode(data.current.weatherCode);
+  const today = data.daily[0];
+  return {
+    city: data.location.name,
+    region: [data.location.region, data.location.country].filter(Boolean).join("، "),
+    temperature: data.current.temperature,
+    feelsLike: data.current.apparentTemperature,
+    condition: info.label,
+    icon: info.icon,
+    category: info.category,
+    max: today ? today.temperatureMax : null,
+    min: today ? today.temperatureMin : null,
+    humidity: data.current.humidity,
+    wind: data.current.windSpeed,
+    tip: conditionTip({ category: info.category, temperature: data.current.temperature, windSpeed: data.current.windSpeed }),
+    dateText: new Date().toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long" }),
+  };
+}
+
 function renderWeather(data: WeatherResponse): void {
+  currentWeather = data;
+  currentLocation = locationFromResponse(data);
+  updateFavoriteButton();
+  renderCanDo(data);
+  renderEnergyNeed(data.daily);
   renderHero(data);
   renderAqi(data.airQuality);
   renderClimateComparison(data.climateComparison);
@@ -461,6 +598,7 @@ async function runWeatherFetch(load: () => Promise<WeatherResponse>, activeCityF
   try {
     const data = await load();
     renderWeather(data);
+    if (currentLocation) saveLastLocation(currentLocation);
     els.status.textContent = `اطلاعات آب‌وهوای ${data.location.name} نمایش داده شد.`;
   } catch (err) {
     const message = err instanceof Error ? err.message : "خطای ناشناخته رخ داد.";
@@ -670,6 +808,44 @@ els.form.addEventListener("submit", (event) => {
 
 els.themeToggle.addEventListener("click", toggleTheme);
 
+els.heroFav.addEventListener("click", () => {
+  if (!currentLocation) return;
+  toggleFavorite(currentLocation);
+  updateFavoriteButton();
+  renderFavorites();
+});
+
+els.favoritesList.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-index]");
+  if (!button) return;
+  const favorite = loadFavorites()[Number(button.dataset.index)];
+  if (!favorite) return;
+
+  if (button.classList.contains("fav-chip__remove")) {
+    removeFavorite(favorite);
+    renderFavorites();
+    updateFavoriteButton();
+    return;
+  }
+  els.input.value = favorite.name;
+  fetchWeatherByLocation(favorite);
+});
+
+els.heroShare.addEventListener("click", async () => {
+  if (!currentWeather) return;
+  els.heroShare.disabled = true;
+  els.status.textContent = "در حال ساخت تصویر…";
+  try {
+    const blob = await renderShareCard(buildShareData(currentWeather));
+    const result = await shareOrDownload(blob, `havache-${Date.now()}.png`, `آب‌وهوای ${currentWeather.location.name}`);
+    els.status.textContent = result === "downloaded" ? "تصویر ذخیره شد." : "تصویر آماده‌ی اشتراک‌گذاری است.";
+  } catch {
+    els.status.textContent = "ساخت تصویر با خطا مواجه شد. دوباره تلاش کنید.";
+  } finally {
+    els.heroShare.disabled = false;
+  }
+});
+
 els.quickCities.addEventListener("click", (event) => {
   const target = (event.target as HTMLElement).closest<HTMLButtonElement>(".city-card");
   if (!target?.dataset.city) return;
@@ -688,6 +864,14 @@ els.quickCitiesToggle.addEventListener("click", () => {
 initTheme();
 pruneExpiredCache();
 renderQuickCities();
-els.input.value = DEFAULT_CITY;
-fetchWeather(DEFAULT_CITY);
+renderFavorites();
+const lastLocation = loadLastLocation();
+if (lastLocation) {
+  // Reopen the city the visitor looked at last time.
+  els.input.value = lastLocation.name;
+  fetchWeatherByLocation(lastLocation);
+} else {
+  els.input.value = DEFAULT_CITY;
+  fetchWeather(DEFAULT_CITY);
+}
 loadHighlights();

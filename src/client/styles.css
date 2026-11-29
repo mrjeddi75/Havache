@@ -22,6 +22,9 @@
   --font-family: "Vazirmatn", "Tahoma", sans-serif;
   --max-width: 1100px;
 
+  --ok: #2e9e5b;
+  --warn: #d98a14;
+  --bad: #d6453d;
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.05);
   --shadow-card-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.04);
 
@@ -41,6 +44,9 @@
 }
 
 :root[data-theme="dark"] {
+  --ok: #4cc07f;
+  --warn: #f0b03e;
+  --bad: #f0645c;
   /* Calm navy-slate dark theme: no glaring whites, softened headings */
   --color-sky-top: #0e1526;
   --color-sky-bottom: #0b101d;
@@ -1701,4 +1707,207 @@ body {
   .detail-card--visual .detail-card__value {
     font-size: 1rem;
   }
+}
+
+/* ---------- My cities ---------- */
+
+.favorites__title {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.favorites__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.fav-chip {
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-sm);
+  border-radius: 999px;
+}
+
+.fav-chip button {
+  border: none;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fav-chip__go {
+  padding: 9px 14px 9px 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-primary-deep);
+}
+
+.fav-chip__remove {
+  padding: 9px 12px 9px 4px;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+
+.fav-chip button:hover {
+  color: var(--color-primary);
+}
+
+.fav-chip button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+/* Hero: favorite + share buttons next to the city name */
+
+.hero__location-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hero__icon-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.hero__icon-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.hero__icon-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.hero__icon-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.hero__icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.hero__icon-btn[aria-pressed="true"] svg {
+  fill: #ffd24a;
+  stroke: #ffd24a;
+}
+
+/* ---------- Quick answers ("امروز می‌شه؟") ---------- */
+
+.can-do__title {
+  margin: 0 0 var(--space-2);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-primary-deep);
+}
+
+.can-do__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-2);
+}
+
+.can-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-sm);
+  border-radius: var(--radius-md);
+  border-inline-start: 3px solid var(--color-border);
+}
+
+.can-tile--good {
+  border-inline-start-color: var(--ok);
+}
+.can-tile--warn {
+  border-inline-start-color: var(--warn);
+}
+.can-tile--bad {
+  border-inline-start-color: var(--bad);
+}
+
+.can-tile__icon {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+.can-tile__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.can-tile__title {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.can-tile__verdict {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.can-tile--good .can-tile__verdict {
+  color: var(--ok);
+}
+.can-tile--warn .can-tile__verdict {
+  color: var(--warn);
+}
+.can-tile--bad .can-tile__verdict {
+  color: var(--bad);
+}
+
+.can-tile__reason {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .can-do__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .can-tile {
+    padding: 10px;
+  }
+}
+
+/* ---------- Weekly energy need ---------- */
+
+.energy-need {
+  margin: 0;
+  padding: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: pre-line;
+  text-align: start;
+}
+
+.energy-need:empty {
+  display: none;
 }

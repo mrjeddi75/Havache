@@ -34,6 +34,10 @@ npm run preview    # http://localhost:3000
 - Details grid (humidity, wind + compass, pressure, UV, visibility, sunrise/sunset)
 - 24-hour and 7-day forecasts as matching row lists, side by side on desktop, with a blue→red
   temperature color bar per row; frost and strong-wind badges; today's rain window; weekly precipitation total; best day of the week
+- **My cities** (⭐ in the hero card): save up to 8 cities in your own browser; the site also reopens the last city you viewed
+- **"امروز می‌شه؟"**: six quick yes / careful / no answers (umbrella, drying laundry, car wash, outdoor exercise, picnic, sunscreen) from simple rules on today's numbers — see `src/client/canIDo.ts`
+- **Share as image**: the hero's share button draws a branded 1080×1440 card with Canvas and opens the phone's share sheet (or downloads a PNG on desktop)
+- **Weekly energy need**: heating/cooling degree-days (bases 18° / 24°) turned into low / medium / high, in the "important info" card under the weekly forecast
 - 31 provincial capitals as quick-pick cards, autocomplete search for any city
 - Nationwide hottest/coldest city and a color heatmap of all 31 capitals
 - Light/dark theme, mobile-first layout
@@ -64,6 +68,9 @@ src/
     api.ts                # Open-Meteo calls + data shaping (browser port of the old server routes)
     cache.ts              # localStorage TTL cache
     types.ts              # shared data types
+    favorites.ts          # my cities + last city (localStorage)
+    canIDo.ts, energy.ts  # quick-answer rules, degree-day math
+    shareImage.ts         # Canvas share card
     weatherCodes.ts, icons.ts, cityIcons.ts, mascot.ts, windCompass.ts, aqi.ts, heatColor.ts, theme.ts
 scripts/
   copy-static.mjs         # copies assets into dist/, content-hashes JS/CSS, keeps paths relative
