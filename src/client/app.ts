@@ -5,7 +5,8 @@ import { CITIES } from "../shared/cities.js";
 import { initTheme, toggleTheme } from "./theme.js";
 import { classifyAqi } from "./aqi.js";
 import { mascotSvg } from "./mascot.js";
-import { heatColor } from "./heatColor.js";
+import { heatColor, readableTextOn } from "./heatColor.js";
+import { watchPersianDigits } from "./faDigits.js";
 import { windCompassSvg } from "./windCompass.js";
 import { pruneExpiredCache } from "./cache.js";
 import { isFavorite, loadFavorites, loadLastLocation, removeFavorite, saveLastLocation, toggleFavorite } from "./favorites.js";
@@ -130,7 +131,8 @@ function formatTime(isoString: string): string {
 }
 
 function formatWeekday(isoDate: string): string {
-  const date = new Date(isoDate);
+  // «2026-12-02» را ظهر محلی پارس می‌کنیم تا در تایم‌زون‌های غرب UTC یک روز عقب نیفتد
+  const date = new Date(`${isoDate}T12:00:00`);
   return date.toLocaleDateString("fa-IR", { weekday: "long" });
 }
 
@@ -158,7 +160,7 @@ function renderOutlook(daily: DailyEntry[]): void {
     info.category === "snow" ? "برف" : info.category === "rain" || info.category === "storm" ? "باران" : "بارش";
 
   els.heroOutlookIcon.innerHTML = weatherIcon(info.icon);
-  els.heroOutlookText.textContent = `${weekday}: احتمال بارش ${precipWord} (${prob}٪)`;
+  els.heroOutlookText.textContent = `${weekday}: احتمال ${precipWord} (${prob}٪)`;
 }
 
 function renderAqi(airQuality: AirQuality | null): void {
@@ -354,15 +356,12 @@ function renderWeeklyPrecip(daily: DailyEntry[]): void {
   els.weeklyPrecip.textContent = `🌧 بارش تخمینی این هفته: ${total.toFixed(1)} میلی‌متر`;
 }
 
-/** First/last hour today with meaningful precipitation, from the hourly forecast already on hand. */
-function renderTodayRainWindow(hourly: HourlyEntry[], daily: DailyEntry[]): void {
-  const todayDate = daily[0]?.date;
-  if (!todayDate) {
-    els.todayRainWindow.textContent = "";
-    return;
-  }
-
-  const todayHours = hourly.filter((h) => h.time.startsWith(todayDate));
+/**
+ * اولین و آخرین ساعتِ امروز که بارش دارد.
+ * از فهرست کامل ساعت‌های امروز استفاده می‌کند (نه لیست بریده‌شده «از الان»)،
+ * وگرنه پنجره‌ای که از صبح شروع شده ناقص یا خالی می‌شد.
+ */
+function renderTodayRainWindow(todayHours: HourlyEntry[]): void {
   const rainingHours = todayHours.filter(
     (h) => h.precipitation > 0.1 || h.precipitationProbability >= RAIN_WINDOW_MIN_PROBABILITY
   );
@@ -377,7 +376,7 @@ function renderTodayRainWindow(hourly: HourlyEntry[], daily: DailyEntry[]): void
   els.todayRainWindow.textContent =
     start === end
       ? `☔ بارش امروز حدود ساعت ${start} پیش‌بینی می‌شود.`
-      : `☔ بارش امروز حدود از ساعت ${start} تا ${end} پیش‌بینی می‌شود.`;
+      : `☔ بارش امروز از حدود ساعت ${start} تا ${end} پیش‌بینی می‌شود.`;
 }
 
 function renderHourly(hourly: HourlyEntry[]): void {
@@ -579,7 +578,7 @@ function renderWeather(data: WeatherResponse): void {
   renderTempSummaries(data.hourly, data.daily);
   renderBestDay(data.daily);
   renderWeeklyPrecip(data.daily);
-  renderTodayRainWindow(data.hourly, data.daily);
+  renderTodayRainWindow(data.hourlyToday);
   showState("content");
 }
 
@@ -643,7 +642,7 @@ function renderHeatmap(cities: CityExtreme[]): void {
     .map((city) => {
       const color = heatColor(city.temperature, min, max);
       return `
-        <div class="heatmap__cell" style="background:${color}">
+        <div class="heatmap__cell" style="background:${color};color:${readableTextOn(color)}">
           <span class="heatmap__cell-name">${city.name}</span>
           <span class="heatmap__cell-temp">${Math.round(city.temperature)}°</span>
         </div>`;
@@ -862,6 +861,7 @@ els.quickCitiesToggle.addEventListener("click", () => {
 /* ---------- Init ---------- */
 
 initTheme();
+watchPersianDigits(document.body);
 pruneExpiredCache();
 renderQuickCities();
 renderFavorites();

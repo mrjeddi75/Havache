@@ -5,14 +5,16 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "build:client": "esbuild src/client/app.ts --bundle --outfile=dist/app.js --format=esm --target=es2020",
+    "build:client": "esbuild src/client/app.ts --bundle --outfile=dist/app.js --format=esm --target=es2020 --minify",
     "build": "node scripts/clean.mjs && npm run build:client && node scripts/copy-static.mjs",
     "typecheck": "tsc -p tsconfig.client.json",
+    "test": "vitest run",
     "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {
-    "esbuild": "^0.23.0",
-    "typescript": "^5.5.3"
+    "esbuild": "^0.27.7",
+    "typescript": "^5.5.3",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=18"

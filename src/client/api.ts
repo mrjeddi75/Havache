@@ -1,5 +1,6 @@
 import { CITIES } from "../shared/cities.js";
 import { TtlCache } from "./cache.js";
+import { addDays, cityTimeMs, todayInZone, yearsBefore } from "./time.js";
 import type {
   AirQuality,
   ClimateComparison,
@@ -24,6 +25,12 @@ const AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
 
 const MINUTE = 60 * 1000;
+/** اگر Open-Meteo جواب ندهد، صفحه نباید بی‌نهایت اسپین بماند */
+const FETCH_TIMEOUT_MS = 12000;
+
+function fetchWithTimeout(url: URL | string): Promise<Response> {
+  return fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+}
 const weatherCache = new TtlCache<WeatherResponse>("weather2", 10 * MINUTE);
 const suggestionsCache = new TtlCache<GeocodeSuggestion[]>("suggest", 10 * MINUTE);
 const highlightsCache = new TtlCache<HighlightsResponse>("highlights", 10 * MINUTE);
@@ -46,6 +53,7 @@ interface OpenMeteoGeocodeResponse {
 }
 
 interface OpenMeteoForecastResponse {
+  utc_offset_seconds: number;
   current: {
     time: string;
     temperature_2m: number;
@@ -103,7 +111,7 @@ async function geocodeCity(cityName: string): Promise<GeocodeSuggestion | null> 
   url.searchParams.set("language", "fa");
   url.searchParams.set("format", "json");
 
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url);
   if (!response.ok) {
     throw new Error(`Geocoding request failed with status ${response.status}`);
   }
@@ -162,20 +170,11 @@ async function fetchForecast(location: GeocodeSuggestion): Promise<OpenMeteoFore
   url.searchParams.set("forecast_days", "7");
   url.searchParams.set("wind_speed_unit", "kmh");
 
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url);
   if (!response.ok) {
     throw new Error(`Forecast request failed with status ${response.status}`);
   }
   return (await response.json()) as OpenMeteoForecastResponse;
-}
-
-function classifyUsAqi(aqi: number): string {
-  if (aqi <= 50) return "پاک و سالم";
-  if (aqi <= 100) return "قابل قبول";
-  if (aqi <= 150) return "ناسالم برای گروه‌های حساس";
-  if (aqi <= 200) return "ناسالم";
-  if (aqi <= 300) return "بسیار ناسالم";
-  return "خطرناک";
 }
 
 async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality | null> {
@@ -186,7 +185,7 @@ async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality 
     url.searchParams.set("current", "us_aqi,pm2_5,pm10");
     url.searchParams.set("timezone", location.timezone);
 
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     if (!response.ok) return null;
 
     const data = (await response.json()) as OpenMeteoAirQualityResponse;
@@ -197,16 +196,11 @@ async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality 
       usAqi: current.us_aqi,
       pm2_5: current.pm2_5 ?? null,
       pm10: current.pm10 ?? null,
-      category: classifyUsAqi(current.us_aqi),
     };
   } catch (err) {
     console.error("Air quality lookup failed:", err);
     return null;
   }
-}
-
-function toIsoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -222,13 +216,11 @@ async function fetchClimateComparison(
   todayMax: number
 ): Promise<ClimateComparison | null> {
   try {
-    const today = new Date();
-    const monthDay = toIsoDate(today).slice(5); // "MM-DD"
-
-    const startDate = new Date(today);
-    startDate.setFullYear(today.getFullYear() - CLIMATE_YEARS_BACK);
-    const endDate = new Date(today);
-    endDate.setDate(endDate.getDate() - 1); // archive API doesn't include today
+    // «امروز» باید به وقت همان شهر حساب شود، نه UTC مرورگر
+    const today = todayInZone(location.timezone);
+    const monthDay = today.slice(5); // "MM-DD"
+    const startDate = yearsBefore(today, CLIMATE_YEARS_BACK);
+    const endDate = addDays(today, -1); // archive API doesn't include today
 
     const cacheKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)},${monthDay}`;
     const cached = climateCache.get(cacheKey);
@@ -237,12 +229,12 @@ async function fetchClimateComparison(
     const url = new URL(ARCHIVE_URL);
     url.searchParams.set("latitude", String(location.latitude));
     url.searchParams.set("longitude", String(location.longitude));
-    url.searchParams.set("start_date", toIsoDate(startDate));
-    url.searchParams.set("end_date", toIsoDate(endDate));
+    url.searchParams.set("start_date", startDate);
+    url.searchParams.set("end_date", endDate);
     url.searchParams.set("daily", "temperature_2m_max,temperature_2m_min");
     url.searchParams.set("timezone", location.timezone);
 
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     if (!response.ok) {
       climateCache.set(cacheKey, null);
       return null;
@@ -305,9 +297,8 @@ function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
   };
 }
 
-function buildHourly(raw: OpenMeteoForecastResponse): HourlyEntry[] {
-  const now = new Date(raw.current.time).getTime();
-  const entries: HourlyEntry[] = raw.hourly.time.map((time, i) => ({
+function buildHourEntries(raw: OpenMeteoForecastResponse): HourlyEntry[] {
+  return raw.hourly.time.map((time, i) => ({
     time,
     temperature: raw.hourly.temperature_2m[i],
     weatherCode: raw.hourly.weather_code[i],
@@ -315,12 +306,23 @@ function buildHourly(raw: OpenMeteoForecastResponse): HourlyEntry[] {
     precipitation: raw.hourly.precipitation[i] ?? 0,
     isDay: raw.hourly.is_day[i] === 1,
   }));
-
-  const fromNow = entries.filter((e) => new Date(e.time).getTime() >= now - 30 * 60 * 1000);
-  return fromNow.slice(0, 24);
 }
 
-function buildDaily(raw: OpenMeteoForecastResponse): DailyEntry[] {
+/** ۲۴ ساعت آینده؛ مقایسه با «الان» به وقت همان شهر انجام می‌شود */
+export function buildHourly(raw: OpenMeteoForecastResponse, nowMs: number = Date.now()): HourlyEntry[] {
+  const offset = raw.utc_offset_seconds ?? 0;
+  return buildHourEntries(raw)
+    .filter((entry) => (cityTimeMs(entry.time, offset) ?? 0) >= nowMs - 30 * 60 * 1000)
+    .slice(0, 24);
+}
+
+/** همه ساعت‌های «امروز» شهر، از نیمه‌شب تا پایان روز (برای پنجره بارش) */
+export function buildHourlyToday(raw: OpenMeteoForecastResponse): HourlyEntry[] {
+  const today = raw.daily.time[0] ?? "";
+  return buildHourEntries(raw).filter((entry) => entry.time.startsWith(today));
+}
+
+export function buildDaily(raw: OpenMeteoForecastResponse): DailyEntry[] {
   return raw.daily.time.map((date, i) => ({
     date,
     weatherCode: raw.daily.weather_code[i],
@@ -368,6 +370,8 @@ async function loadWeatherFor(location: GeocodeSuggestion): Promise<WeatherRespo
       },
       current: buildCurrent(raw),
       hourly: buildHourly(raw),
+      hourlyToday: buildHourlyToday(raw),
+      utcOffsetSeconds: raw.utc_offset_seconds ?? 0,
       daily,
       airQuality,
       climateComparison,
@@ -430,7 +434,7 @@ export async function getSuggestions(query: string): Promise<GeocodeSuggestion[]
     url.searchParams.set("language", "fa");
     url.searchParams.set("format", "json");
 
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     if (!response.ok) return [];
 
     const data = (await response.json()) as OpenMeteoGeocodeResponse;
@@ -466,7 +470,7 @@ export async function getHighlights(): Promise<HighlightsResponse | null> {
     url.searchParams.set("timezone", "auto");
     url.searchParams.set("forecast_days", "1");
 
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     if (!response.ok) return null;
 
     const raw = await response.json();

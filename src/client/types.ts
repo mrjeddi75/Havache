@@ -50,10 +50,9 @@ export interface DailyEntry {
 }
 
 export interface AirQuality {
-  usAqi: number | null;
+  usAqi: number;
   pm2_5: number | null;
   pm10: number | null;
-  category: string;
 }
 
 export interface ClimateComparison {
@@ -74,6 +73,10 @@ export interface WeatherResponse {
   };
   current: CurrentWeather;
   hourly: HourlyEntry[];
+  /** همه ساعت‌های امروز شهر (برای پنجره بارش امروز) */
+  hourlyToday: HourlyEntry[];
+  /** اختلاف ساعت شهر با UTC؛ مقایسه زمان‌ها را درست می‌کند */
+  utcOffsetSeconds: number;
   daily: DailyEntry[];
   airQuality: AirQuality | null;
   climateComparison: ClimateComparison | null;

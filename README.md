@@ -10,11 +10,13 @@ A fully static site (TypeScript → one JS bundle). It calls Open-Meteo straight
 
 ```bash
 npm install
-npm run build      # -> dist/
+npm run build      # -> dist/ (minified)
 npm run preview    # http://localhost:3000
+npm test           # تست‌های واحد (زمان، ارقام، انرژی، کنتراست)
 ```
 
-`npm run typecheck` type-checks the client code.
+`npm run typecheck` type-checks the client code. فونت وزیرمتن داخل پروژه (`src/client/fonts`)
+سرو می‌شود و در build با هش نسخه‌دار می‌شود؛ هیچ درخواستی به CDN بیرونی نمی‌رود.
 
 ## Deploy
 
@@ -67,6 +69,8 @@ src/
     app.ts                # UI wiring + rendering
     api.ts                # Open-Meteo calls + data shaping (browser port of the old server routes)
     cache.ts              # localStorage TTL cache
+    time.ts               # تبدیل ساعت محلی شهر به UTC و تاریخ «امروز» شهر
+    faDigits.ts           # یکدست‌سازی ارقام فارسی در کل رابط
     types.ts              # shared data types
     favorites.ts          # my cities + last city (localStorage)
     canIDo.ts, energy.ts  # quick-answer rules, degree-day math

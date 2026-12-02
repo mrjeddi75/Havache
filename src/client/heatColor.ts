@@ -29,3 +29,25 @@ export function heatColor(value: number, min: number, max: number): string {
   const rgb = lower[1].map((channel, i) => Math.round(channel + (upper[1][i] - channel) * localT));
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 }
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  const channel = (value: number) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+/**
+ * رنگ متن خوانا روی پس‌زمینه heatColor.
+ * متن سفید روی زرد میانه کنتراست ۱٫۹ به ۱ داشت؛ این تابع هر دو گزینه را
+ * می‌سنجد و پرکنتراست‌ترین را برمی‌گرداند.
+ */
+export function readableTextOn(rgbColor: string): string {
+  const match = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(rgbColor);
+  if (!match) return "#ffffff";
+  const luminance = relativeLuminance(Number(match[1]), Number(match[2]), Number(match[3]));
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  const contrastWithDark = (luminance + 0.05) / 0.05;
+  return contrastWithWhite >= contrastWithDark ? "#ffffff" : "#101820";
+}
