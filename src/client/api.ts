@@ -63,17 +63,49 @@ const climateFailCache = new TtlCache<null>("climate-fail", 30 * MINUTE);
 const CLIMATE_YEARS_BACK = 10;
 
 export const ERROR_CITY_NOT_FOUND = "شهری با این نام پیدا نشد. لطفاً نام را بررسی کنید.";
+export const ERROR_CITY_AMBIGUOUS = "چند شهر با این نام پیدا شد. لطفاً یکی از پیشنهادها را همراه استان و کشور انتخاب کنید.";
 export const ERROR_UPSTREAM = "دریافت اطلاعات آب‌وهوا با خطا مواجه شد. لطفاً اینترنت خود را بررسی و دوباره تلاش کنید.";
 
+interface OpenMeteoGeocodeResult {
+  name: string;
+  admin1?: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+}
+
 interface OpenMeteoGeocodeResponse {
-  results?: Array<{
-    name: string;
-    admin1?: string;
-    country: string;
-    latitude: number;
-    longitude: number;
-    timezone: string;
-  }>;
+  results?: OpenMeteoGeocodeResult[];
+}
+
+/** Pick a result only when the query identifies one unambiguous place. */
+export function resolveGeocodeResult(
+  results: OpenMeteoGeocodeResult[] | undefined,
+  query: string
+): GeocodeSuggestion | null {
+  if (!results?.length) return null;
+
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const exactMatches = results.filter((result) => result.name.trim().toLocaleLowerCase() === normalizedQuery);
+  let selected: OpenMeteoGeocodeResult;
+
+  if (exactMatches.length === 1) {
+    selected = exactMatches[0];
+  } else if (exactMatches.length > 1 || results.length > 1) {
+    throw new Error(ERROR_CITY_AMBIGUOUS);
+  } else {
+    selected = results[0];
+  }
+
+  return {
+    name: selected.name,
+    admin1: selected.admin1,
+    country: selected.country,
+    latitude: selected.latitude,
+    longitude: selected.longitude,
+    timezone: selected.timezone,
+  };
 }
 
 interface OpenMeteoForecastResponse {
@@ -88,6 +120,7 @@ interface OpenMeteoForecastResponse {
     wind_direction_10m: number;
     weather_code: number;
     is_day: number;
+    uv_index: number;
     visibility?: number;
   };
   hourly: {
@@ -132,7 +165,8 @@ interface OpenMeteoArchiveResponse {
 async function geocodeCity(cityName: string, signal?: AbortSignal): Promise<GeocodeSuggestion | null> {
   const url = new URL(GEOCODE_URL);
   url.searchParams.set("name", cityName);
-  url.searchParams.set("count", "1");
+  // Ask for several candidates so same-name cities are not silently misidentified.
+  url.searchParams.set("count", "10");
   url.searchParams.set("language", "fa");
   url.searchParams.set("format", "json");
 
@@ -142,17 +176,7 @@ async function geocodeCity(cityName: string, signal?: AbortSignal): Promise<Geoc
   }
 
   const data = (await response.json()) as OpenMeteoGeocodeResponse;
-  const first = data.results?.[0];
-  if (!first) return null;
-
-  return {
-    name: first.name,
-    admin1: first.admin1,
-    country: first.country,
-    latitude: first.latitude,
-    longitude: first.longitude,
-    timezone: first.timezone,
-  };
+  return resolveGeocodeResult(data.results, cityName);
 }
 
 async function fetchForecast(location: GeocodeSuggestion, signal?: AbortSignal): Promise<OpenMeteoForecastResponse> {
@@ -172,6 +196,7 @@ async function fetchForecast(location: GeocodeSuggestion, signal?: AbortSignal):
       "wind_direction_10m",
       "weather_code",
       "is_day",
+      "uv_index",
       "visibility",
     ].join(",")
   );
@@ -322,7 +347,7 @@ function currentVisibility(raw: OpenMeteoForecastResponse): number {
   return value ?? 0;
 }
 
-function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
+export function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
   const c = raw.current;
   return {
     temperature: c.temperature_2m,
@@ -333,7 +358,8 @@ function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
     windSpeed: c.wind_speed_10m,
     windDirection: c.wind_direction_10m,
     pressure: c.pressure_msl,
-    uvIndex: raw.daily.uv_index_max[0] ?? 0,
+    // Current UV is an instantaneous value; daily.uv_index_max belongs to the whole day.
+    uvIndex: c.uv_index ?? 0,
     visibility: c.visibility ?? currentVisibility(raw),
     time: c.time,
   };
@@ -454,6 +480,7 @@ export async function getWeatherByCity(cityName: string, signal?: AbortSignal, f
     try {
       location = await geocodeCity(name, signal);
     } catch (err) {
+      if (err instanceof Error && err.message === ERROR_CITY_AMBIGUOUS) throw err;
       console.error("Geocoding failed:", err);
       throw new Error(ERROR_UPSTREAM, { cause: err });
     }
@@ -468,7 +495,7 @@ export function getWeatherByLocation(location: GeocodeSuggestion, signal?: Abort
   return loadWeatherFor({ ...location, timezone: location.timezone || "auto" }, signal, force);
 }
 
-export async function getSuggestions(query: string): Promise<GeocodeSuggestion[]> {
+export async function getSuggestions(query: string, signal?: AbortSignal): Promise<GeocodeSuggestion[]> {
   const q = query.trim();
   if (q.length < 2) return [];
 
@@ -483,7 +510,7 @@ export async function getSuggestions(query: string): Promise<GeocodeSuggestion[]
     url.searchParams.set("language", "fa");
     url.searchParams.set("format", "json");
 
-    const response = await fetchWithTimeout(url);
+    const response = await fetchWithTimeout(url, signal);
     if (!response.ok) return [];
 
     const data = (await response.json()) as OpenMeteoGeocodeResponse;
