@@ -1,0 +1,17 @@
+{
+  "name": "هواچه — آب‌وهوای ساده و روشن",
+  "short_name": "هواچه",
+  "description": "وضعیت آب‌وهوای هر شهر به‌صورت لحظه‌ای، ساعتی و هفتگی، ساده و به فارسی.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fafbfd",
+  "theme_color": "#1e6fd9",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

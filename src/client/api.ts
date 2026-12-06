@@ -51,7 +51,12 @@ const weatherCache = new TtlCache<WeatherResponse>("weather2", 10 * MINUTE);
 const suggestionsCache = new TtlCache<GeocodeSuggestion[]>("suggest", 10 * MINUTE);
 const highlightsCache = new TtlCache<HighlightsResponse>("highlights", 10 * MINUTE);
 // Historical averages barely change within a day — cache generously.
-const climateCache = new TtlCache<ClimateComparison | null>("climate", 24 * 60 * MINUTE);
+interface ClimateBaseline {
+  avgMax: number;
+  avgMin: number;
+  yearsUsed: number;
+}
+const climateCache = new TtlCache<ClimateBaseline | null>("climate", 24 * 60 * MINUTE);
 // اما شکست‌های موقت (خطای شبکه/سرور) نباید۲۴ ساعت کش شوند؛
 // فقط برای مدت کوتاهی «بدون مقایسه» نگه می‌داریم و بعد دوباره تلاش می‌کنیم
 const climateFailCache = new TtlCache<null>("climate-fail", 30 * MINUTE);
@@ -225,18 +230,15 @@ async function fetchAirQuality(location: GeocodeSuggestion, signal?: AbortSignal
 }
 
 /**
- * Compares today's forecast high against the historical average high for
- * this same calendar date over the past ~10 years, using Open-Meteo's
- * free Historical Weather (archive) API. One request spans the whole
- * 10-year window and the matching calendar day is filtered out
- * client-side (server-side, technically) — far cheaper than one request
- * per year.
+ * Historical average high/low for this same calendar date over the past
+ * ~10 years, using Open-Meteo's free Historical Weather (archive) API.
+ * One request spans the whole 10-year window and the matching calendar
+ * day is filtered out — far cheaper than one request per year.
+ *
+ * The diff from today's forecast is computed later in loadWeatherFor so
+ * this fetch can run in parallel with the forecast instead of after it.
  */
-async function fetchClimateComparison(
-  location: GeocodeSuggestion,
-  todayMax: number,
-  signal?: AbortSignal
-): Promise<ClimateComparison | null> {
+async function fetchClimateBaseline(location: GeocodeSuggestion, signal?: AbortSignal): Promise<ClimateBaseline | null> {
   // «امروز» باید به وقت همان شهر حساب شود، نه UTC مرورگر
   const today = todayInZone(location.timezone);
   const monthDay = today.slice(5); // "MM-DD"
@@ -291,10 +293,9 @@ async function fetchClimateComparison(
     const avgMax = maxes.reduce((a, b) => a + b, 0) / maxes.length;
     const avgMin = mins.length > 0 ? mins.reduce((a, b) => a + b, 0) / mins.length : avgMax;
 
-    const result: ClimateComparison = {
+    const result: ClimateBaseline = {
       avgMax: Math.round(avgMax * 10) / 10,
       avgMin: Math.round(avgMin * 10) / 10,
-      diffFromAvgMax: Math.round((todayMax - avgMax) * 10) / 10,
       yearsUsed: maxes.length,
     };
 
@@ -389,16 +390,23 @@ interface BatchLocationResult {
   };
 }
 
-async function loadWeatherFor(location: GeocodeSuggestion, signal?: AbortSignal): Promise<WeatherResponse> {
+async function loadWeatherFor(location: GeocodeSuggestion, signal?: AbortSignal, force = false): Promise<WeatherResponse> {
   const cacheKey = cacheKeyFor(location);
-  const cached = weatherCache.get(cacheKey);
+  const cached = force ? undefined : weatherCache.get(cacheKey);
   if (cached) return cached;
 
   try {
-    const [raw, airQuality] = await Promise.all([fetchForecast(location, signal), fetchAirQuality(location, signal)]);
+    // هر سه درخواست موازی‌اند تا تأخیر اولین نمایش به اندازه‌ی کندترین آن‌ها باشد
+    const [raw, airQuality, baseline] = await Promise.all([
+      fetchForecast(location, signal),
+      fetchAirQuality(location, signal),
+      fetchClimateBaseline(location, signal),
+    ]);
     const daily = buildDaily(raw);
     const todayMax = daily[0]?.temperatureMax ?? raw.current.temperature_2m;
-    const climateComparison = await fetchClimateComparison(location, todayMax, signal);
+    const climateComparison: ClimateComparison | null = baseline
+      ? { ...baseline, diffFromAvgMax: Math.round((todayMax - baseline.avgMax) * 10) / 10 }
+      : null;
 
     const payload: WeatherResponse = {
       location: {
@@ -428,7 +436,7 @@ async function loadWeatherFor(location: GeocodeSuggestion, signal?: AbortSignal)
 }
 
 /** Weather for a city typed by name. Known provincial capitals skip geocoding entirely. */
-export async function getWeatherByCity(cityName: string, signal?: AbortSignal): Promise<WeatherResponse> {
+export async function getWeatherByCity(cityName: string, signal?: AbortSignal, force = false): Promise<WeatherResponse> {
   const name = cityName.trim();
   const known = CITIES.find((c) => c.name === name);
 
@@ -452,12 +460,12 @@ export async function getWeatherByCity(cityName: string, signal?: AbortSignal): 
   }
 
   if (!location) throw new Error(ERROR_CITY_NOT_FOUND);
-  return loadWeatherFor(location, signal);
+  return loadWeatherFor(location, signal, force);
 }
 
 /** Weather for a place picked from the autocomplete list (coordinates already known). */
-export function getWeatherByLocation(location: GeocodeSuggestion, signal?: AbortSignal): Promise<WeatherResponse> {
-  return loadWeatherFor({ ...location, timezone: location.timezone || "auto" }, signal);
+export function getWeatherByLocation(location: GeocodeSuggestion, signal?: AbortSignal, force = false): Promise<WeatherResponse> {
+  return loadWeatherFor({ ...location, timezone: location.timezone || "auto" }, signal, force);
 }
 
 export async function getSuggestions(query: string): Promise<GeocodeSuggestion[]> {

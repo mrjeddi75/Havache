@@ -5,8 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>هواچه | آب‌وهوای دقیق و ساده</title>
   <meta name="description" content="هواچه؛ وضعیت آب‌وهوای هر شهر را به‌صورت لحظه‌ای، ساعتی و هفتگی، ساده و به فارسی ببینید." />
-  <meta name="theme-color" content="#1e6fd9" />
+  <meta name="theme-color" content="#1e6fd9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#131c2f" media="(prefers-color-scheme: dark)" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="canonical" href="https://mrjeddi75.github.io/Havache/" />
+
+  <!-- پیش‌نمایش لینک در تلگرام/واتساپ/ایکس -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="fa_IR" />
+  <meta property="og:site_name" content="هواچه" />
+  <meta property="og:title" content="هواچه | آب‌وهوای دقیق و ساده" />
+  <meta property="og:description" content="وضعیت آب‌وهوای هر شهر به‌صورت لحظه‌ای، ساعتی و هفتگی، ساده و به فارسی." />
+  <meta property="og:url" content="https://mrjeddi75.github.io/Havache/" />
+  <meta property="og:image" content="https://mrjeddi75.github.io/Havache/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="هواچه | آب‌وهوای دقیق و ساده" />
+  <meta name="twitter:description" content="وضعیت آب‌وهوای هر شهر به‌صورت لحظه‌ای، ساعتی و هفتگی، ساده و به فارسی." />
+  <meta name="twitter:image" content="https://mrjeddi75.github.io/Havache/og-image.png" />
+
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -26,6 +44,11 @@
         </div>
       </div>
       <div class="app-header__controls">
+        <button type="button" class="theme-toggle install-button" id="install-button" hidden aria-label="نصب هواچه روی دستگاه" title="نصب هواچه روی دستگاه">
+          <svg class="theme-toggle__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 4v10M8 11l4 4 4-4M5 19h14" />
+          </svg>
+        </button>
         <form class="search" id="search-form" role="search" aria-label="جست‌وجوی شهر">
           <div class="search__field">
             <label class="visually-hidden" for="city-input">نام شهر را وارد کنید</label>
@@ -39,6 +62,7 @@
               aria-describedby="search-status"
               aria-expanded="false"
               aria-controls="search-suggestions"
+              aria-autocomplete="list"
               role="combobox"
             />
             <ul class="search__suggestions" id="search-suggestions" role="listbox"></ul>
@@ -120,6 +144,11 @@
             </div>
             <div class="hero__updated">
               به‌روزرسانی: <span id="hero-updated"></span>
+              <button type="button" class="hero__refresh" id="hero-refresh" aria-label="تازه‌سازی اطلاعات" title="تازه‌سازی اطلاعات">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" />
+                </svg>
+              </button>
             </div>
             <div class="hero__tip-row">
               <div class="hero__mascot" id="hero-mascot" aria-hidden="true"></div>
@@ -276,7 +305,7 @@
         </div>
 
         <h3 class="heatmap__title">نقشه‌ی حرارتی کشور</h3>
-        <div class="heatmap" id="heatmap" aria-label="دمای لحظه‌ای مراکز استان‌ها"></div>
+        <div class="heatmap" id="heatmap" role="list" aria-label="دمای لحظه‌ای مراکز استان‌ها، از گرم‌ترین تا سردترین"></div>
         <p class="heatmap__analysis" id="heatmap-analysis"></p>
       </section>
     </main>
@@ -290,6 +319,8 @@
       </p>
     </footer>
   </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./app.js"></script>
 </body>

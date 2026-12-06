@@ -7,7 +7,7 @@ import type { GeocodeSuggestion } from "./types.js";
  */
 const FAVORITES_KEY = "havache:favorites";
 const LAST_KEY = "havache:last";
-const MAX_FAVORITES = 8;
+export const MAX_FAVORITES = 8;
 
 function read(key: string): unknown {
   try {

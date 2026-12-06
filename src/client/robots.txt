@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mrjeddi75.github.io/Havache/sitemap.xml

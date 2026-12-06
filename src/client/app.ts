@@ -9,12 +9,14 @@ import { heatColor, readableTextOn } from "./heatColor.js";
 import { watchPersianDigits } from "./faDigits.js";
 import { windCompassSvg } from "./windCompass.js";
 import { pruneExpiredCache } from "./cache.js";
-import { isFavorite, loadFavorites, loadLastLocation, removeFavorite, saveLastLocation, toggleFavorite } from "./favorites.js";
+import { isFavorite, loadFavorites, loadLastLocation, MAX_FAVORITES, removeFavorite, saveLastLocation, toggleFavorite } from "./favorites.js";
 import { evaluateActivities } from "./canIDo.js";
 import { computeEnergyNeed } from "./energy.js";
 import { renderShareCard, shareOrDownload } from "./shareImage.js";
 import { getHighlights, getSuggestions, getWeatherByCity, getWeatherByLocation } from "./api.js";
 import { todayInZone } from "./time.js";
+import { groupRainWindows } from "./rainWindows.js";
+import { sortedHeatmapCities } from "./heatmap.js";
 import type {
   AirQuality,
   ClimateComparison,
@@ -28,10 +30,11 @@ import type {
 const DEFAULT_CITY = "تبریز";
 const WINDY_THRESHOLD_KMH = 35;
 const FROST_THRESHOLD_C = 0;
-const RAIN_WINDOW_MIN_PROBABILITY = 50;
 const OUTLOOK_MIN_PROBABILITY = 10;
 const SUGGESTIONS_DEBOUNCE_MS = 250;
 const SUGGESTIONS_MIN_LENGTH = 2;
+/** هماهنگ با TTL کش آب‌وهوا؛ تبِ فعال هر ۱۰ دقیقه بی‌صدا تازه می‌شود */
+const AUTO_REFRESH_MS = 10 * 60 * 1000;
 
 const els = {
   form: document.getElementById("search-form") as HTMLFormElement,
@@ -40,6 +43,8 @@ const els = {
   suggestions: document.getElementById("search-suggestions") as HTMLUListElement,
   status: document.getElementById("search-status") as HTMLParagraphElement,
   themeToggle: document.getElementById("theme-toggle") as HTMLButtonElement,
+  installButton: document.getElementById("install-button") as HTMLButtonElement,
+  toast: document.getElementById("toast") as HTMLElement,
 
   quickCities: document.getElementById("quick-cities") as HTMLElement,
   quickCitiesToggle: document.getElementById("quick-cities-toggle") as HTMLButtonElement,
@@ -63,6 +68,7 @@ const els = {
   energyNeed: document.getElementById("energy-need") as HTMLElement,
   heroFeelsLike: document.getElementById("hero-feels-like") as HTMLElement,
   heroUpdated: document.getElementById("hero-updated") as HTMLElement,
+  heroRefresh: document.getElementById("hero-refresh") as HTMLButtonElement,
   heroTip: document.getElementById("hero-tip") as HTMLElement,
   heroMascot: document.getElementById("hero-mascot") as HTMLElement,
   heroOutlookIcon: document.getElementById("hero-outlook-icon") as HTMLElement,
@@ -135,6 +141,22 @@ function showState(state: "loading" | "error" | "content"): void {
   els.stateLoading.classList.toggle("state-panel--hidden", state !== "loading");
   els.stateError.classList.toggle("state-panel--hidden", state !== "error");
   els.weatherContent.classList.toggle("state-panel--hidden", state !== "content");
+}
+
+let toastTimer: number | undefined;
+
+/** پیام کوتاه موقت (برای اعمالی مثل پر شدن شهرهای من یا نصب اپ) */
+function showToast(message: string): void {
+  els.toast.textContent = message;
+  els.toast.classList.add("toast--visible");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => els.toast.classList.remove("toast--visible"), 3500);
+}
+
+/** برچسب دکمه‌ی تم باید بگوید کلیک بعدی چه می‌کند */
+function updateThemeToggleLabel(): void {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  els.themeToggle.setAttribute("aria-label", dark ? "تغییر به حالت روز" : "تغییر به حالت شب");
 }
 
 function formatTime(isoString: string): string {
@@ -379,26 +401,22 @@ function renderWeeklyPrecip(daily: DailyEntry[]): void {
 }
 
 /**
- * اولین و آخرین ساعتِ امروز که بارش دارد.
+ * پنجره‌های بارش امروز (ساعت‌های پیوسته‌ی بارانی، گروه‌بندی‌شده).
  * از فهرست کامل ساعت‌های امروز استفاده می‌کند (نه لیست بریده‌شده «از الان»)،
  * وگرنه پنجره‌ای که از صبح شروع شده ناقص یا خالی می‌شد.
  */
 function renderTodayRainWindow(todayHours: HourlyEntry[]): void {
-  const rainingHours = todayHours.filter(
-    (h) => h.precipitation > 0.1 || h.precipitationProbability >= RAIN_WINDOW_MIN_PROBABILITY
-  );
+  const windows = groupRainWindows(todayHours);
 
-  if (rainingHours.length === 0) {
+  if (windows.length === 0) {
     els.todayRainWindow.textContent = "";
     return;
   }
 
-  const start = formatTime(rainingHours[0].time);
-  const end = formatTime(rainingHours[rainingHours.length - 1].time);
-  els.todayRainWindow.textContent =
-    start === end
-      ? `☔ بارش امروز حدود ساعت ${start} پیش‌بینی می‌شود.`
-      : `☔ بارش امروز از حدود ساعت ${start} تا ${end} پیش‌بینی می‌شود.`;
+  const parts = windows.map((w) =>
+    w.start === w.end ? `حدود ${formatTime(w.start)}` : `از ${formatTime(w.start)} تا ${formatTime(w.end)}`
+  );
+  els.todayRainWindow.textContent = `☔ بارش امروز: ${parts.join(" و ")}`;
 }
 
 function renderHourly(hourly: HourlyEntry[]): void {
@@ -475,6 +493,13 @@ let requestSeq = 0;
 let activeRequest: AbortController | null = null;
 /** آخرین درخواست، برای دکمه‌ی «تلاش مجدد» و برقراری دوباره‌ی اتصال */
 let lastRetryAction: (() => Promise<void>) | null = null;
+
+interface FetchOptions {
+  /** بدون پنهان کردن محتوای فعلی — برای تازه‌سازی و به‌روزرسانی خودکار */
+  silent?: boolean;
+  /** رد شدن از کش و گرفتن مستقیم از API */
+  force?: boolean;
+}
 
 function locationFromResponse(data: WeatherResponse): GeocodeSuggestion {
   const l = data.location;
@@ -625,16 +650,19 @@ function setActiveCityCard(city: string): void {
 
 async function runWeatherFetch(
   load: (signal: AbortSignal) => Promise<WeatherResponse>,
-  activeCityForCards: string
+  activeCityForCards: string,
+  options: FetchOptions = {}
 ): Promise<void> {
-  lastRetryAction = () => runWeatherFetch(load, activeCityForCards);
+  lastRetryAction = () => runWeatherFetch(load, activeCityForCards, options);
   activeRequest?.abort();
   const controller = new AbortController();
   activeRequest = controller;
   const requestId = ++requestSeq;
 
-  showState("loading");
-  els.status.textContent = "در حال جست‌وجو…";
+  if (!options.silent) {
+    showState("loading");
+    els.status.textContent = "در حال جست‌وجو…";
+  }
   setActiveCityCard(activeCityForCards);
 
   try {
@@ -651,18 +679,19 @@ async function runWeatherFetch(
         : err instanceof Error
           ? err.message
           : "خطای ناشناخته رخ داد.";
+    els.status.textContent = message;
+    if (options.silent) return; // محتوای قبلی حفظ می‌شود
     els.errorMessage.textContent = message;
     showState("error");
-    els.status.textContent = message;
   }
 }
 
-function fetchWeather(city: string): Promise<void> {
-  return runWeatherFetch((signal) => getWeatherByCity(city, signal), city);
+function fetchWeather(city: string, options?: FetchOptions): Promise<void> {
+  return runWeatherFetch((signal) => getWeatherByCity(city, signal, options?.force), city, options);
 }
 
-function fetchWeatherByLocation(loc: GeocodeSuggestion): Promise<void> {
-  return runWeatherFetch((signal) => getWeatherByLocation(loc, signal), loc.name);
+function fetchWeatherByLocation(loc: GeocodeSuggestion, options?: FetchOptions): Promise<void> {
+  return runWeatherFetch((signal) => getWeatherByLocation(loc, signal, options?.force), loc.name, options);
 }
 
 function renderQuickCities(): void {
@@ -684,15 +713,21 @@ function renderQuickCities(): void {
 function renderHeatmap(cities: CityExtreme[]): void {
   if (cities.length === 0) return;
 
-  const temps = cities.map((c) => c.temperature);
+  // طبق درخواست کاربر: از گرم‌ترین شهر تا سردترین شهر
+  const sorted = sortedHeatmapCities(cities);
+  const temps = sorted.map((c) => c.temperature);
   const min = Math.min(...temps);
   const max = Math.max(...temps);
 
-  els.heatmap.innerHTML = cities
+  els.heatmap.innerHTML = sorted
     .map((city) => {
       const color = heatColor(city.temperature, min, max);
+      const info = describeWeatherCode(city.weatherCode);
       return `
-        <div class="heatmap__cell" style="background:${color};color:${readableTextOn(color)}">
+        <div class="heatmap__cell" role="listitem"
+             style="background:${color};color:${readableTextOn(color)}"
+             aria-label="${city.name}، ${Math.round(city.temperature)} درجه، ${info.label}">
+          <span class="heatmap__cell-icon" aria-hidden="true">${weatherIcon(info.icon)}</span>
           <span class="heatmap__cell-name">${city.name}</span>
           <span class="heatmap__cell-temp">${Math.round(city.temperature)}°</span>
         </div>`;
@@ -702,7 +737,7 @@ function renderHeatmap(cities: CityExtreme[]): void {
   const avgTemp = temps.reduce((a, b) => a + b, 0) / temps.length;
   let rainCount = 0;
   let snowCount = 0;
-  for (const city of cities) {
+  for (const city of sorted) {
     const category = describeWeatherCode(city.weatherCode).category;
     if (category === "rain" || category === "storm") rainCount++;
     else if (category === "snow") snowCount++;
@@ -752,10 +787,20 @@ function closeSuggestions(): void {
   currentSuggestions = [];
   activeSuggestionIndex = -1;
   els.input.setAttribute("aria-expanded", "false");
+  els.input.removeAttribute("aria-activedescendant");
 }
 
 function updateActiveSuggestion(optionEls: HTMLLIElement[]): void {
-  optionEls.forEach((el, i) => el.classList.toggle("search__suggestion--active", i === activeSuggestionIndex));
+  optionEls.forEach((el, i) => {
+    const active = i === activeSuggestionIndex;
+    el.classList.toggle("search__suggestion--active", active);
+    el.setAttribute("aria-selected", String(active));
+  });
+  if (activeSuggestionIndex >= 0) {
+    els.input.setAttribute("aria-activedescendant", `search-suggestion-${activeSuggestionIndex}`);
+  } else {
+    els.input.removeAttribute("aria-activedescendant");
+  }
 }
 
 function renderSuggestions(items: GeocodeSuggestion[]): void {
@@ -771,7 +816,7 @@ function renderSuggestions(items: GeocodeSuggestion[]): void {
     .map((item, i) => {
       const region = escapeHtml([item.admin1, item.country].filter(Boolean).join("، "));
       return `
-      <li class="search__suggestion" role="option" data-index="${i}">
+      <li class="search__suggestion" role="option" id="search-suggestion-${i}" aria-selected="false" data-index="${i}">
         <span>${escapeHtml(item.name)}</span>
         <span class="search__suggestion-region">${region}</span>
       </li>`;
@@ -779,6 +824,7 @@ function renderSuggestions(items: GeocodeSuggestion[]): void {
     .join("");
   els.suggestions.classList.add("search__suggestions--open");
   els.input.setAttribute("aria-expanded", "true");
+  els.status.textContent = `${items.length} نتیجه پیشنهادی نمایش داده شد.`;
 }
 
 async function fetchSuggestions(query: string): Promise<void> {
@@ -856,7 +902,10 @@ els.form.addEventListener("submit", (event) => {
   fetchWeather(value);
 });
 
-els.themeToggle.addEventListener("click", toggleTheme);
+els.themeToggle.addEventListener("click", () => {
+  toggleTheme();
+  updateThemeToggleLabel();
+});
 
 /** دکمه‌ی «تلاش مجدد» و بازگشت اتصال، آخرین درخواست را دوباره اجرا می‌کنند */
 els.retryButton.addEventListener("click", () => {
@@ -868,9 +917,25 @@ window.addEventListener("online", () => {
   if (showingError && lastRetryAction) void lastRetryAction();
 });
 
+/** تازه‌سازی دستی — بدون پنهان کردن محتوای فعلی و با رد شدن از کش */
+els.heroRefresh.addEventListener("click", () => {
+  if (!currentLocation) return;
+  els.status.textContent = "در حال به‌روزرسانی…";
+  void fetchWeatherByLocation(currentLocation, { force: true, silent: true });
+});
+
+/** به‌روزرسانی خودکار هر ۱۰ دقیقه، فقط وقتی تب فعال است */
+window.setInterval(() => {
+  if (!document.hidden && currentLocation) {
+    void fetchWeatherByLocation(currentLocation, { silent: true });
+  }
+}, AUTO_REFRESH_MS);
+
 els.heroFav.addEventListener("click", () => {
   if (!currentLocation) return;
+  const willOverflow = !isFavorite(currentLocation) && loadFavorites().length >= MAX_FAVORITES;
   toggleFavorite(currentLocation);
+  if (willOverflow) showToast(`ظرفیت ${MAX_FAVORITES} شهر پر بود؛ قدیمی‌ترین شهر حذف شد.`);
   updateFavoriteButton();
   renderFavorites();
 });
@@ -919,9 +984,46 @@ els.quickCitiesToggle.addEventListener("click", () => {
   els.quickCitiesToggle.textContent = collapsed ? "نمایش همه شهرها" : "نمایش کمتر";
 });
 
+/* ---------- PWA: نصب روی دستگاه + سرویس‌ورکر آفلاین ---------- */
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+let installPrompt: BeforeInstallPromptEvent | null = null;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event as BeforeInstallPromptEvent;
+  els.installButton.hidden = false;
+});
+
+els.installButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  void installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  installPrompt = null;
+  els.installButton.hidden = true;
+  if (outcome === "accepted") showToast("هواچه نصب شد!");
+});
+
+window.addEventListener("appinstalled", () => {
+  els.installButton.hidden = true;
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // سرویس‌ورکر اختیاری است؛ سایت بدون آن هم کار می‌کند
+    });
+  });
+}
+
 /* ---------- Init ---------- */
 
 initTheme();
+updateThemeToggleLabel();
 watchPersianDigits(document.body);
 pruneExpiredCache();
 renderQuickCities();

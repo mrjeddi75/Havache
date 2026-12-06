@@ -488,6 +488,65 @@ body {
   outline-offset: 2px;
 }
 
+/* ---------- Toast + hero refresh ---------- */
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 50%;
+  transform: translateX(50%) translateY(12px);
+  max-width: min(90vw, 420px);
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
+  background: var(--color-button);
+  color: #f4f7fb;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 60;
+}
+
+.toast--visible {
+  opacity: 1;
+  transform: translateX(50%) translateY(0);
+}
+
+.hero__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s ease;
+}
+
+.hero__refresh svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hero__refresh:hover {
+  background: var(--color-surface-alt);
+}
+
+.hero__refresh:focus-visible {
+  outline: 2px solid var(--color-primary-deep);
+  outline-offset: 2px;
+}
+
 .spinner {
   width: 36px;
   height: 36px;
@@ -1420,6 +1479,16 @@ body {
   font-weight: 600;
   text-align: center;
   line-height: 1.2;
+}
+
+.heatmap__cell-icon {
+  display: block;
+  line-height: 0;
+}
+
+.heatmap__cell-icon svg {
+  width: 22px;
+  height: 22px;
 }
 
 .heatmap__cell-temp {
