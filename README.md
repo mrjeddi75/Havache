@@ -13,7 +13,7 @@ npm install
 npm run build      # -> dist/ (minified)
 npm run preview    # http://localhost:3000
 npm run lint       # ESLint (JS + TS)
-npm test           # تست‌های واحد (زمان، ارقام، انرژی، کنتراست، قواعد «امروز می‌شه»، کش و شهرهای من)
+npm test           # تست‌های واحد (زمان، ارقام، انرژی، کنتراست، قواعد «امروز می‌شه»، کش، شهرهای من، پنجره‌ی بارش، هیت‌مپ)
 ```
 
 `npm run typecheck` type-checks the client code. فونت وزیرمتن داخل پروژه (`src/client/fonts`)
@@ -33,6 +33,8 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 ## Features
 
 - Current conditions with an animated icon, mascot, plain-language tip, day length, 7-day rain/snow outlook
+- Today's rain windows (contiguous wet hours grouped, e.g. "from 2 to 4 and from 8 to 10")
+- Manual refresh button plus silent 10-minute auto-refresh while the tab is active
 - Air quality (US AQI) and comparison with the 10-year average for today's date
 - Details grid (humidity, wind + compass, pressure, UV, visibility, sunrise/sunset)
 - 24-hour and 7-day forecasts as matching row lists, side by side on desktop, with a blue→red
@@ -42,7 +44,9 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 - **Share as image**: the hero's share button draws a branded 1080×1440 card with Canvas and opens the phone's share sheet (or downloads a PNG on desktop)
 - **Weekly energy need**: heating/cooling degree-days (bases 18° / 24°) turned into low / medium / high, in the "important info" card under the weekly forecast
 - 31 provincial capitals as quick-pick cards, autocomplete search for any city
-- Nationwide hottest/coldest city and a color heatmap of all 31 capitals
+- Nationwide hottest/coldest city and a color heatmap of all 31 capitals, sorted hottest → coldest with a small current-conditions icon per city
+- **Installable PWA**: add to home screen, offline shell (the last viewed data comes back from localStorage), generated app icons + OG image (no external image tools — a deterministic pixel painter in `scripts/make-icons.mjs`)
+- Share-link previews (Open Graph / Twitter cards), `robots.txt` + `sitemap.xml`
 - Light/dark theme, mobile-first layout
 
 ## How data and caching work
@@ -75,10 +79,13 @@ src/
     types.ts              # shared data types
     favorites.ts          # my cities + last city (localStorage)
     canIDo.ts, energy.ts  # quick-answer rules, degree-day math
+    rainWindows.ts, heatmap.ts  # rain-window grouping, heatmap ordering (pure logic)
     shareImage.ts         # Canvas share card
     weatherCodes.ts, icons.ts, cityIcons.ts, mascot.ts, windCompass.ts, aqi.ts, heatColor.ts, theme.ts
+    manifest.webmanifest, robots.txt, sitemap.xml  # PWA + SEO assets
 scripts/
-  copy-static.mjs         # copies assets into dist/, content-hashes JS/CSS, keeps paths relative
+  copy-static.mjs         # copies assets into dist/, content-hashes JS/CSS, generates sw.js
+  make-icons.mjs          # deterministic PNG painter for app icons + OG image
   clean.mjs, preview.mjs
 tests/                    # vitest unit tests (pure logic + localStorage behavior via happy-dom)
 .github/workflows/pages.yml   # deploy to GitHub Pages
