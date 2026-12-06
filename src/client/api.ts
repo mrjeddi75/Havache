@@ -52,6 +52,9 @@ const suggestionsCache = new TtlCache<GeocodeSuggestion[]>("suggest", 10 * MINUT
 const highlightsCache = new TtlCache<HighlightsResponse>("highlights", 10 * MINUTE);
 // Historical averages barely change within a day — cache generously.
 const climateCache = new TtlCache<ClimateComparison | null>("climate", 24 * 60 * MINUTE);
+// اما شکست‌های موقت (خطای شبکه/سرور) نباید۲۴ ساعت کش شوند؛
+// فقط برای مدت کوتاهی «بدون مقایسه» نگه می‌داریم و بعد دوباره تلاش می‌کنیم
+const climateFailCache = new TtlCache<null>("climate-fail", 30 * MINUTE);
 const CLIMATE_YEARS_BACK = 10;
 
 export const ERROR_CITY_NOT_FOUND = "شهری با این نام پیدا نشد. لطفاً نام را بررسی کنید.";
@@ -234,16 +237,19 @@ async function fetchClimateComparison(
   todayMax: number,
   signal?: AbortSignal
 ): Promise<ClimateComparison | null> {
+  // «امروز» باید به وقت همان شهر حساب شود، نه UTC مرورگر
+  const today = todayInZone(location.timezone);
+  const monthDay = today.slice(5); // "MM-DD"
+  const cacheKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)},${monthDay}`;
+
+  const cached = climateCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  // شکست اخیر → بدون درخواست جدید، فعلاً بدون مقایسه برگرد
+  if (climateFailCache.get(cacheKey) !== undefined) return null;
+
   try {
-    // «امروز» باید به وقت همان شهر حساب شود، نه UTC مرورگر
-    const today = todayInZone(location.timezone);
-    const monthDay = today.slice(5); // "MM-DD"
     const startDate = yearsBefore(today, CLIMATE_YEARS_BACK);
     const endDate = addDays(today, -1); // archive API doesn't include today
-
-    const cacheKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)},${monthDay}`;
-    const cached = climateCache.get(cacheKey);
-    if (cached !== undefined) return cached;
 
     const url = new URL(ARCHIVE_URL);
     url.searchParams.set("latitude", String(location.latitude));
@@ -255,14 +261,14 @@ async function fetchClimateComparison(
 
     const response = await fetchWithTimeout(url, signal);
     if (!response.ok) {
-      climateCache.set(cacheKey, null);
+      climateFailCache.set(cacheKey, null);
       return null;
     }
 
     const data = (await response.json()) as OpenMeteoArchiveResponse;
     const daily = data.daily;
     if (!daily) {
-      climateCache.set(cacheKey, null);
+      climateFailCache.set(cacheKey, null);
       return null;
     }
 
@@ -277,6 +283,7 @@ async function fetchClimateComparison(
     });
 
     if (maxes.length === 0) {
+      // پاسخ سالم ولی بدون داده → واقعاً وجود ندارد؛ ۲۴ ساعت نگه دار
       climateCache.set(cacheKey, null);
       return null;
     }
@@ -294,7 +301,9 @@ async function fetchClimateComparison(
     climateCache.set(cacheKey, result);
     return result;
   } catch (err) {
+    if (signal?.aborted) return null; // لغو عمدی توسط جست‌وجوی جدید — شکست محسوب نمی‌شود
     console.error("Climate comparison lookup failed:", err);
+    climateFailCache.set(cacheKey, null);
     return null;
   }
 }
@@ -414,7 +423,7 @@ async function loadWeatherFor(location: GeocodeSuggestion, signal?: AbortSignal)
     return payload;
   } catch (err) {
     console.error("Weather lookup failed:", err);
-    throw new Error(ERROR_UPSTREAM);
+    throw new Error(ERROR_UPSTREAM, { cause: err });
   }
 }
 
@@ -438,7 +447,7 @@ export async function getWeatherByCity(cityName: string, signal?: AbortSignal): 
       location = await geocodeCity(name, signal);
     } catch (err) {
       console.error("Geocoding failed:", err);
-      throw new Error(ERROR_UPSTREAM);
+      throw new Error(ERROR_UPSTREAM, { cause: err });
     }
   }
 

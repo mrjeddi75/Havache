@@ -1,4 +1,5 @@
 import { weatherIconSvg } from "./icons.js";
+import { toFaDigits } from "./faDigits.js";
 import type { Category, IconKey } from "./weatherCodes.js";
 
 export interface ShareCardData {
@@ -126,9 +127,9 @@ export async function renderShareCard(d: ShareCardData): Promise<Blob> {
     // the card still works without the icon
   }
 
-  text(`${Math.round(d.temperature)}°`, 905, 210, 700);
+  text(ltr(toFaDigits(`${Math.round(d.temperature)}°`)), 905, 210, 700);
   text(d.condition, 982, 58, 700);
-  text(`دمای احساس‌شده: ${ltr(`${Math.round(d.feelsLike)}°`)}`, 1034, 34, 400, 0.9);
+  text(`دمای احساس‌شده: ${ltr(toFaDigits(`${Math.round(d.feelsLike)}°`))}`, 1034, 34, 400, 0.9);
 
   // Stats strip
   const stripX = 70;
@@ -140,11 +141,13 @@ export async function renderShareCard(d: ShareCardData): Promise<Blob> {
   ctx.fill();
 
   const range =
-    d.max !== null && d.min !== null ? `${ltr(`${Math.round(d.max)}°`)} / ${ltr(`${Math.round(d.min)}°`)}` : "—";
+    d.max !== null && d.min !== null
+      ? `${ltr(toFaDigits(`${Math.round(d.max)}°`))} / ${ltr(toFaDigits(`${Math.round(d.min)}°`))}`
+      : "—";
   const stats = [
     { label: "بیشینه / کمینه", value: range },
-    { label: "رطوبت", value: `${Math.round(d.humidity)}٪` },
-    { label: "باد (km/h)", value: `${Math.round(d.wind)}` },
+    { label: "رطوبت", value: toFaDigits(`${Math.round(d.humidity)}٪`) },
+    { label: "باد (km/h)", value: toFaDigits(`${Math.round(d.wind)}`) },
   ];
   const colW = stripW / stats.length;
   stats.forEach((s, i) => {
@@ -164,7 +167,7 @@ export async function renderShareCard(d: ShareCardData): Promise<Blob> {
   // Tip, wrapped to at most 2 lines
   ctx.font = `400 38px ${FONT}`;
   const tipLines = wrapLines(ctx, d.tip, WIDTH - 200).slice(0, 2);
-  tipLines.forEach((line, i) => text(line, 1272 + i * 54, 38, 400, 0.95));
+  tipLines.forEach((line, i) => text(toFaDigits(line), 1272 + i * 54, 38, 400, 0.95));
 
   text("آب‌وهوای ساده و روشن", 1384, 28, 400, 0.8);
   ctx.direction = "ltr";
