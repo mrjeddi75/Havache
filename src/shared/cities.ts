@@ -1,7 +1,7 @@
 /**
- * Iran's 31 provincial capitals. Shared between server (needs lat/lon for
- * the hottest/coldest lookup, avoiding a geocode round-trip per city) and
- * client (renders these as quick-select cards).
+ * Iran's 31 provincial capitals. Built-in coordinates let the quick-select
+ * cards and the nationwide heatmap skip a geocode round-trip per city and
+ * feed the batched hottest/coldest lookup directly.
  */
 
 export type CityIconType = "capital" | "landmark" | "mountain" | "coastal" | "desert" | "skyline";

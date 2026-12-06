@@ -1,17 +1,8 @@
 /**
- * Shared data contracts between the server and the client.
- * Kept dependency-free so the same file's shapes can be mirrored
- * in the client bundle without importing server code into the browser.
+ * Shared data contracts for the weather app (the site is fully static,
+ * so these are consumed by the client bundle, the pure-logic modules
+ * and the unit tests only). Kept dependency-free.
  */
-
-export interface GeocodeResult {
-  name: string;
-  admin1?: string;
-  country: string;
-  latitude: number;
-  longitude: number;
-  timezone: string;
-}
 
 export interface CurrentWeather {
   temperature: number;
@@ -91,7 +82,6 @@ export interface GeocodeSuggestion {
   longitude: number;
   timezone: string;
 }
-
 
 export interface CityExtreme {
   name: string;
