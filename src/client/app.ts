@@ -119,6 +119,16 @@ const AQI_CLASSES = [
 const CLIMATE_CLASSES = ["climate-card--warmer", "climate-card--cooler", "climate-card--normal"];
 const BEST_DAY_IDEAL_TEMP = 24;
 
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+/**
+ * Remote strings (geocoding suggestions) must never reach innerHTML
+ * unescaped — place names are free-form data that could contain markup.
+ */
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+}
+
 function showState(state: "loading" | "error" | "content"): void {
   els.stateLoading.classList.toggle("state-panel--hidden", state !== "loading");
   els.stateError.classList.toggle("state-panel--hidden", state !== "error");
@@ -444,6 +454,14 @@ function renderDaily(daily: DailyEntry[]): void {
 let currentWeather: WeatherResponse | null = null;
 let currentLocation: GeocodeSuggestion | null = null;
 
+/**
+ * In-flight weather request bookkeeping: starting a new fetch aborts the
+ * previous one, and each response is tagged with a sequence number so a
+ * slow (stale) response can never overwrite a newer one.
+ */
+let requestSeq = 0;
+let activeRequest: AbortController | null = null;
+
 function locationFromResponse(data: WeatherResponse): GeocodeSuggestion {
   const l = data.location;
   return {
@@ -589,17 +607,27 @@ function setActiveCityCard(city: string): void {
   });
 }
 
-async function runWeatherFetch(load: () => Promise<WeatherResponse>, activeCityForCards: string): Promise<void> {
+async function runWeatherFetch(
+  load: (signal: AbortSignal) => Promise<WeatherResponse>,
+  activeCityForCards: string
+): Promise<void> {
+  activeRequest?.abort();
+  const controller = new AbortController();
+  activeRequest = controller;
+  const requestId = ++requestSeq;
+
   showState("loading");
   els.status.textContent = "در حال جست‌وجو…";
   setActiveCityCard(activeCityForCards);
 
   try {
-    const data = await load();
+    const data = await load(controller.signal);
+    if (requestId !== requestSeq) return; // superseded by a newer search
     renderWeather(data);
     if (currentLocation) saveLastLocation(currentLocation);
     els.status.textContent = `اطلاعات آب‌وهوای ${data.location.name} نمایش داده شد.`;
   } catch (err) {
+    if (requestId !== requestSeq) return; // stale request — ignore its error
     const message = err instanceof Error ? err.message : "خطای ناشناخته رخ داد.";
     els.errorMessage.textContent = message;
     showState("error");
@@ -608,11 +636,11 @@ async function runWeatherFetch(load: () => Promise<WeatherResponse>, activeCityF
 }
 
 function fetchWeather(city: string): Promise<void> {
-  return runWeatherFetch(() => getWeatherByCity(city), city);
+  return runWeatherFetch((signal) => getWeatherByCity(city, signal), city);
 }
 
 function fetchWeatherByLocation(loc: GeocodeSuggestion): Promise<void> {
-  return runWeatherFetch(() => getWeatherByLocation(loc), loc.name);
+  return runWeatherFetch((signal) => getWeatherByLocation(loc, signal), loc.name);
 }
 
 function renderQuickCities(): void {
@@ -718,13 +746,14 @@ function renderSuggestions(items: GeocodeSuggestion[]): void {
   }
 
   els.suggestions.innerHTML = items
-    .map(
-      (item, i) => `
+    .map((item, i) => {
+      const region = escapeHtml([item.admin1, item.country].filter(Boolean).join("، "));
+      return `
       <li class="search__suggestion" role="option" data-index="${i}">
-        <span>${item.name}</span>
-        <span class="search__suggestion-region">${[item.admin1, item.country].filter(Boolean).join("، ")}</span>
-      </li>`
-    )
+        <span>${escapeHtml(item.name)}</span>
+        <span class="search__suggestion-region">${region}</span>
+      </li>`;
+    })
     .join("");
   els.suggestions.classList.add("search__suggestions--open");
   els.input.setAttribute("aria-expanded", "true");

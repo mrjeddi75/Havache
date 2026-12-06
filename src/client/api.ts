@@ -28,8 +28,24 @@ const MINUTE = 60 * 1000;
 /** اگر Open-Meteo جواب ندهد، صفحه نباید بی‌نهایت اسپین بماند */
 const FETCH_TIMEOUT_MS = 12000;
 
-function fetchWithTimeout(url: URL | string): Promise<Response> {
-  return fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+/**
+ * fetch with a hard timeout, cancellable from outside via `outer`
+ * (the UI aborts in-flight requests when a newer search supersedes them).
+ * The timeout and the outer signal are folded into one controller because
+ * fetch accepts a single AbortSignal.
+ */
+function fetchWithTimeout(url: URL | string, outer?: AbortSignal): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const onOuterAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener("abort", onOuterAbort, { once: true });
+  }
+  return fetch(url, { signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", onOuterAbort);
+  });
 }
 const weatherCache = new TtlCache<WeatherResponse>("weather2", 10 * MINUTE);
 const suggestionsCache = new TtlCache<GeocodeSuggestion[]>("suggest", 10 * MINUTE);
@@ -59,7 +75,7 @@ interface OpenMeteoForecastResponse {
     temperature_2m: number;
     apparent_temperature: number;
     relative_humidity_2m: number;
-    surface_pressure: number;
+    pressure_msl: number;
     wind_speed_10m: number;
     wind_direction_10m: number;
     weather_code: number;
@@ -73,6 +89,7 @@ interface OpenMeteoForecastResponse {
     precipitation_probability: number[];
     precipitation: number[];
     is_day: number[];
+    visibility?: number[];
   };
   daily: {
     time: string[];
@@ -104,14 +121,14 @@ interface OpenMeteoArchiveResponse {
   };
 }
 
-async function geocodeCity(cityName: string): Promise<GeocodeSuggestion | null> {
+async function geocodeCity(cityName: string, signal?: AbortSignal): Promise<GeocodeSuggestion | null> {
   const url = new URL(GEOCODE_URL);
   url.searchParams.set("name", cityName);
   url.searchParams.set("count", "1");
   url.searchParams.set("language", "fa");
   url.searchParams.set("format", "json");
 
-  const response = await fetchWithTimeout(url);
+  const response = await fetchWithTimeout(url, signal);
   if (!response.ok) {
     throw new Error(`Geocoding request failed with status ${response.status}`);
   }
@@ -130,7 +147,7 @@ async function geocodeCity(cityName: string): Promise<GeocodeSuggestion | null> 
   };
 }
 
-async function fetchForecast(location: GeocodeSuggestion): Promise<OpenMeteoForecastResponse> {
+async function fetchForecast(location: GeocodeSuggestion, signal?: AbortSignal): Promise<OpenMeteoForecastResponse> {
   const url = new URL(FORECAST_URL);
   url.searchParams.set("latitude", String(location.latitude));
   url.searchParams.set("longitude", String(location.longitude));
@@ -141,7 +158,8 @@ async function fetchForecast(location: GeocodeSuggestion): Promise<OpenMeteoFore
       "temperature_2m",
       "apparent_temperature",
       "relative_humidity_2m",
-      "surface_pressure",
+      // فشار سطح دریا (pressure_msl)؛ فشار ایستگاه در شهرهای مرتفع گمراه‌کننده است
+      "pressure_msl",
       "wind_speed_10m",
       "wind_direction_10m",
       "weather_code",
@@ -151,7 +169,7 @@ async function fetchForecast(location: GeocodeSuggestion): Promise<OpenMeteoFore
   );
   url.searchParams.set(
     "hourly",
-    ["temperature_2m", "weather_code", "precipitation_probability", "precipitation", "is_day"].join(",")
+    ["temperature_2m", "weather_code", "precipitation_probability", "precipitation", "is_day", "visibility"].join(",")
   );
   url.searchParams.set(
     "daily",
@@ -170,14 +188,14 @@ async function fetchForecast(location: GeocodeSuggestion): Promise<OpenMeteoFore
   url.searchParams.set("forecast_days", "7");
   url.searchParams.set("wind_speed_unit", "kmh");
 
-  const response = await fetchWithTimeout(url);
+  const response = await fetchWithTimeout(url, signal);
   if (!response.ok) {
     throw new Error(`Forecast request failed with status ${response.status}`);
   }
   return (await response.json()) as OpenMeteoForecastResponse;
 }
 
-async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality | null> {
+async function fetchAirQuality(location: GeocodeSuggestion, signal?: AbortSignal): Promise<AirQuality | null> {
   try {
     const url = new URL(AIR_QUALITY_URL);
     url.searchParams.set("latitude", String(location.latitude));
@@ -185,7 +203,7 @@ async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality 
     url.searchParams.set("current", "us_aqi,pm2_5,pm10");
     url.searchParams.set("timezone", location.timezone);
 
-    const response = await fetchWithTimeout(url);
+    const response = await fetchWithTimeout(url, signal);
     if (!response.ok) return null;
 
     const data = (await response.json()) as OpenMeteoAirQualityResponse;
@@ -213,7 +231,8 @@ async function fetchAirQuality(location: GeocodeSuggestion): Promise<AirQuality 
  */
 async function fetchClimateComparison(
   location: GeocodeSuggestion,
-  todayMax: number
+  todayMax: number,
+  signal?: AbortSignal
 ): Promise<ClimateComparison | null> {
   try {
     // «امروز» باید به وقت همان شهر حساب شود، نه UTC مرورگر
@@ -234,7 +253,7 @@ async function fetchClimateComparison(
     url.searchParams.set("daily", "temperature_2m_max,temperature_2m_min");
     url.searchParams.set("timezone", location.timezone);
 
-    const response = await fetchWithTimeout(url);
+    const response = await fetchWithTimeout(url, signal);
     if (!response.ok) {
       climateCache.set(cacheKey, null);
       return null;
@@ -280,6 +299,19 @@ async function fetchClimateComparison(
   }
 }
 
+/**
+ * «دید» در Open-Meteo متغیر hourly است و ممکن است در current نیاید؛
+ * مقدار ساعتِ هم‌زمان با وضعیت فعلی را برمی‌داریم و در نبودِ آن،
+ * اولین مقدار موجود را.
+ */
+function currentVisibility(raw: OpenMeteoForecastResponse): number {
+  const values = raw.hourly.visibility ?? [];
+  const hourKey = raw.current.time.slice(0, 13); // "YYYY-MM-DDTHH"
+  const index = raw.hourly.time.findIndex((t) => t.slice(0, 13) === hourKey);
+  const value = index >= 0 ? values[index] : values.find((v) => v != null);
+  return value ?? 0;
+}
+
 function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
   const c = raw.current;
   return {
@@ -290,9 +322,9 @@ function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
     humidity: c.relative_humidity_2m,
     windSpeed: c.wind_speed_10m,
     windDirection: c.wind_direction_10m,
-    pressure: c.surface_pressure,
+    pressure: c.pressure_msl,
     uvIndex: raw.daily.uv_index_max[0] ?? 0,
-    visibility: c.visibility ?? 0,
+    visibility: c.visibility ?? currentVisibility(raw),
     time: c.time,
   };
 }
@@ -348,16 +380,16 @@ interface BatchLocationResult {
   };
 }
 
-async function loadWeatherFor(location: GeocodeSuggestion): Promise<WeatherResponse> {
+async function loadWeatherFor(location: GeocodeSuggestion, signal?: AbortSignal): Promise<WeatherResponse> {
   const cacheKey = cacheKeyFor(location);
   const cached = weatherCache.get(cacheKey);
   if (cached) return cached;
 
   try {
-    const [raw, airQuality] = await Promise.all([fetchForecast(location), fetchAirQuality(location)]);
+    const [raw, airQuality] = await Promise.all([fetchForecast(location, signal), fetchAirQuality(location, signal)]);
     const daily = buildDaily(raw);
     const todayMax = daily[0]?.temperatureMax ?? raw.current.temperature_2m;
-    const climateComparison = await fetchClimateComparison(location, todayMax);
+    const climateComparison = await fetchClimateComparison(location, todayMax, signal);
 
     const payload: WeatherResponse = {
       location: {
@@ -387,7 +419,7 @@ async function loadWeatherFor(location: GeocodeSuggestion): Promise<WeatherRespo
 }
 
 /** Weather for a city typed by name. Known provincial capitals skip geocoding entirely. */
-export async function getWeatherByCity(cityName: string): Promise<WeatherResponse> {
+export async function getWeatherByCity(cityName: string, signal?: AbortSignal): Promise<WeatherResponse> {
   const name = cityName.trim();
   const known = CITIES.find((c) => c.name === name);
 
@@ -403,7 +435,7 @@ export async function getWeatherByCity(cityName: string): Promise<WeatherRespons
     };
   } else {
     try {
-      location = await geocodeCity(name);
+      location = await geocodeCity(name, signal);
     } catch (err) {
       console.error("Geocoding failed:", err);
       throw new Error(ERROR_UPSTREAM);
@@ -411,12 +443,12 @@ export async function getWeatherByCity(cityName: string): Promise<WeatherRespons
   }
 
   if (!location) throw new Error(ERROR_CITY_NOT_FOUND);
-  return loadWeatherFor(location);
+  return loadWeatherFor(location, signal);
 }
 
 /** Weather for a place picked from the autocomplete list (coordinates already known). */
-export function getWeatherByLocation(location: GeocodeSuggestion): Promise<WeatherResponse> {
-  return loadWeatherFor({ ...location, timezone: location.timezone || "auto" });
+export function getWeatherByLocation(location: GeocodeSuggestion, signal?: AbortSignal): Promise<WeatherResponse> {
+  return loadWeatherFor({ ...location, timezone: location.timezone || "auto" }, signal);
 }
 
 export async function getSuggestions(query: string): Promise<GeocodeSuggestion[]> {
