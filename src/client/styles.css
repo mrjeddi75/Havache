@@ -461,6 +461,33 @@ body {
   color: #a4321a;
 }
 
+.state-panel__retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 22px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-button);
+  color: #f4f7fb;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.state-panel__retry:hover {
+  background: var(--color-button-hover);
+}
+
+.state-panel__retry:focus-visible {
+  outline: 2px solid var(--color-primary-deep);
+  outline-offset: 2px;
+}
+
 .spinner {
   width: 36px;
   height: 36px;

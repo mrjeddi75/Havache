@@ -14,6 +14,7 @@ import { evaluateActivities } from "./canIDo.js";
 import { computeEnergyNeed } from "./energy.js";
 import { renderShareCard, shareOrDownload } from "./shareImage.js";
 import { getHighlights, getSuggestions, getWeatherByCity, getWeatherByLocation } from "./api.js";
+import { todayInZone } from "./time.js";
 import type {
   AirQuality,
   ClimateComparison,
@@ -46,6 +47,7 @@ const els = {
   stateLoading: document.getElementById("state-loading") as HTMLElement,
   stateError: document.getElementById("state-error") as HTMLElement,
   errorMessage: document.getElementById("error-message") as HTMLElement,
+  retryButton: document.getElementById("retry-button") as HTMLButtonElement,
   weatherContent: document.getElementById("weather-content") as HTMLElement,
 
   hero: document.getElementById("hero") as HTMLElement,
@@ -140,6 +142,16 @@ function formatTime(isoString: string): string {
   return date.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
 }
 
+/**
+ * نمایش یک لحظه‌ی UTC به وقت محلی شهر: لحظه را به اندازه‌ی افست شهر
+ * جابه‌جا می‌کنیم و در تایم‌زون UTC قالب‌بندی می‌کنیم تا ساعتِ دیواریِ
+ * شهر به‌دست آید — نه ساعت مرورگر.
+ */
+function formatInstantCityTime(isoInstant: string, utcOffsetSeconds: number): string {
+  const shifted = new Date(new Date(isoInstant).getTime() + utcOffsetSeconds * 1000);
+  return shifted.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+}
+
 function formatWeekday(isoDate: string): string {
   // «2026-12-02» را ظهر محلی پارس می‌کنیم تا در تایم‌زون‌های غرب UTC یک روز عقب نیفتد
   const date = new Date(`${isoDate}T12:00:00`);
@@ -222,7 +234,7 @@ function renderHero(data: WeatherResponse): void {
   els.heroLocation.textContent = locationParts.join("، ");
 
   els.heroFeelsLike.textContent = `${Math.round(current.apparentTemperature)}°`;
-  els.heroUpdated.textContent = formatTime(data.fetchedAt);
+  els.heroUpdated.textContent = `${formatInstantCityTime(data.fetchedAt, data.utcOffsetSeconds)} (به وقت شهر)`;
 
   els.heroTip.textContent = conditionTip({
     category: info.category,
@@ -461,6 +473,8 @@ let currentLocation: GeocodeSuggestion | null = null;
  */
 let requestSeq = 0;
 let activeRequest: AbortController | null = null;
+/** آخرین درخواست، برای دکمه‌ی «تلاش مجدد» و برقراری دوباره‌ی اتصال */
+let lastRetryAction: (() => Promise<void>) | null = null;
 
 function locationFromResponse(data: WeatherResponse): GeocodeSuggestion {
   const l = data.location;
@@ -564,6 +578,8 @@ function renderEnergyNeed(daily: DailyEntry[]): void {
 function buildShareData(data: WeatherResponse) {
   const info = describeWeatherCode(data.current.weatherCode);
   const today = data.daily[0];
+  // تاریخ کارت باید به وقت همان شهر باشد، نه مرورگر
+  const cityToday = todayInZone(data.location.timezone);
   return {
     city: data.location.name,
     region: [data.location.region, data.location.country].filter(Boolean).join("، "),
@@ -577,7 +593,7 @@ function buildShareData(data: WeatherResponse) {
     humidity: data.current.humidity,
     wind: data.current.windSpeed,
     tip: conditionTip({ category: info.category, temperature: data.current.temperature, windSpeed: data.current.windSpeed }),
-    dateText: new Date().toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long" }),
+    dateText: new Date(`${cityToday}T12:00:00`).toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long" }),
   };
 }
 
@@ -611,6 +627,7 @@ async function runWeatherFetch(
   load: (signal: AbortSignal) => Promise<WeatherResponse>,
   activeCityForCards: string
 ): Promise<void> {
+  lastRetryAction = () => runWeatherFetch(load, activeCityForCards);
   activeRequest?.abort();
   const controller = new AbortController();
   activeRequest = controller;
@@ -628,7 +645,12 @@ async function runWeatherFetch(
     els.status.textContent = `اطلاعات آب‌وهوای ${data.location.name} نمایش داده شد.`;
   } catch (err) {
     if (requestId !== requestSeq) return; // stale request — ignore its error
-    const message = err instanceof Error ? err.message : "خطای ناشناخته رخ داد.";
+    const message =
+      typeof navigator !== "undefined" && navigator.onLine === false
+        ? "اتصال اینترنت قطع است. پس از برقراری اتصال، دوباره تلاش کنید."
+        : err instanceof Error
+          ? err.message
+          : "خطای ناشناخته رخ داد.";
     els.errorMessage.textContent = message;
     showState("error");
     els.status.textContent = message;
@@ -835,6 +857,16 @@ els.form.addEventListener("submit", (event) => {
 });
 
 els.themeToggle.addEventListener("click", toggleTheme);
+
+/** دکمه‌ی «تلاش مجدد» و بازگشت اتصال، آخرین درخواست را دوباره اجرا می‌کنند */
+els.retryButton.addEventListener("click", () => {
+  void lastRetryAction?.();
+});
+
+window.addEventListener("online", () => {
+  const showingError = !els.stateError.classList.contains("state-panel--hidden");
+  if (showingError && lastRetryAction) void lastRetryAction();
+});
 
 els.heroFav.addEventListener("click", () => {
   if (!currentLocation) return;

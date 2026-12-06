@@ -38,6 +38,10 @@ export function addDays(isoDate: string, days: number): string {
 /** همان تاریخ، چند سال قبل (برای مقایسه با میانگین تاریخی) */
 export function yearsBefore(isoDate: string, years: number): string {
   const [year, month, day] = isoDate.split("-").map(Number);
-  const date = new Date(Date.UTC(year - years, month - 1, day));
+  const target = year - years;
+  // ۲۹ فوریه در سال غیرکبیسه نباید به اول مارس سرریز شود؛
+  // روز را به آخرین روزِ همان ماه در سال مقصد محدود می‌کنیم
+  const lastDay = new Date(Date.UTC(target, month, 0)).getUTCDate();
+  const date = new Date(Date.UTC(target, month - 1, Math.min(day, lastDay)));
   return date.toISOString().slice(0, 10);
 }

@@ -7,13 +7,19 @@
   "scripts": {
     "build:client": "esbuild src/client/app.ts --bundle --outfile=dist/app.js --format=esm --target=es2020 --minify",
     "build": "node scripts/clean.mjs && npm run build:client && node scripts/copy-static.mjs",
+    "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.client.json",
     "test": "vitest run",
     "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "esbuild": "^0.27.7",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.5.3",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   },
   "engines": {

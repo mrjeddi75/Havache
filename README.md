@@ -12,7 +12,8 @@ A fully static site (TypeScript → one JS bundle). It calls Open-Meteo straight
 npm install
 npm run build      # -> dist/ (minified)
 npm run preview    # http://localhost:3000
-npm test           # تست‌های واحد (زمان، ارقام، انرژی، کنتراست)
+npm run lint       # ESLint (JS + TS)
+npm test           # تست‌های واحد (زمان، ارقام، انرژی، کنتراست، قواعد «امروز می‌شه»، کش و شهرهای من)
 ```
 
 `npm run typecheck` type-checks the client code. فونت وزیرمتن داخل پروژه (`src/client/fonts`)
@@ -79,5 +80,7 @@ src/
 scripts/
   copy-static.mjs         # copies assets into dist/, content-hashes JS/CSS, keeps paths relative
   clean.mjs, preview.mjs
-.github/workflows/pages.yml
+tests/                    # vitest unit tests (pure logic + localStorage behavior via happy-dom)
+.github/workflows/pages.yml   # deploy to GitHub Pages
+.github/workflows/ci.yml      # lint + typecheck + test + build on every push/PR
 ```
