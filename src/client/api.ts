@@ -75,7 +75,7 @@ interface OpenMeteoForecastResponse {
     temperature_2m: number;
     apparent_temperature: number;
     relative_humidity_2m: number;
-    surface_pressure: number;
+    pressure_msl: number;
     wind_speed_10m: number;
     wind_direction_10m: number;
     weather_code: number;
@@ -89,6 +89,7 @@ interface OpenMeteoForecastResponse {
     precipitation_probability: number[];
     precipitation: number[];
     is_day: number[];
+    visibility?: number[];
   };
   daily: {
     time: string[];
@@ -157,7 +158,8 @@ async function fetchForecast(location: GeocodeSuggestion, signal?: AbortSignal):
       "temperature_2m",
       "apparent_temperature",
       "relative_humidity_2m",
-      "surface_pressure",
+      // فشار سطح دریا (pressure_msl)؛ فشار ایستگاه در شهرهای مرتفع گمراه‌کننده است
+      "pressure_msl",
       "wind_speed_10m",
       "wind_direction_10m",
       "weather_code",
@@ -167,7 +169,7 @@ async function fetchForecast(location: GeocodeSuggestion, signal?: AbortSignal):
   );
   url.searchParams.set(
     "hourly",
-    ["temperature_2m", "weather_code", "precipitation_probability", "precipitation", "is_day"].join(",")
+    ["temperature_2m", "weather_code", "precipitation_probability", "precipitation", "is_day", "visibility"].join(",")
   );
   url.searchParams.set(
     "daily",
@@ -297,6 +299,19 @@ async function fetchClimateComparison(
   }
 }
 
+/**
+ * «دید» در Open-Meteo متغیر hourly است و ممکن است در current نیاید؛
+ * مقدار ساعتِ هم‌زمان با وضعیت فعلی را برمی‌داریم و در نبودِ آن،
+ * اولین مقدار موجود را.
+ */
+function currentVisibility(raw: OpenMeteoForecastResponse): number {
+  const values = raw.hourly.visibility ?? [];
+  const hourKey = raw.current.time.slice(0, 13); // "YYYY-MM-DDTHH"
+  const index = raw.hourly.time.findIndex((t) => t.slice(0, 13) === hourKey);
+  const value = index >= 0 ? values[index] : values.find((v) => v != null);
+  return value ?? 0;
+}
+
 function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
   const c = raw.current;
   return {
@@ -307,9 +322,9 @@ function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
     humidity: c.relative_humidity_2m,
     windSpeed: c.wind_speed_10m,
     windDirection: c.wind_direction_10m,
-    pressure: c.surface_pressure,
+    pressure: c.pressure_msl,
     uvIndex: raw.daily.uv_index_max[0] ?? 0,
-    visibility: c.visibility ?? 0,
+    visibility: c.visibility ?? currentVisibility(raw),
     time: c.time,
   };
 }

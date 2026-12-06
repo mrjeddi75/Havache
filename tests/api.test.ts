@@ -12,12 +12,11 @@ const forecast = {
     temperature_2m: 12,
     apparent_temperature: 11,
     relative_humidity_2m: 40,
-    surface_pressure: 870,
+    pressure_msl: 1013,
     wind_speed_10m: 8,
     wind_direction_10m: 180,
     weather_code: 1,
     is_day: 1,
-    visibility: 10000,
   },
   hourly: {
     time: hours,
@@ -26,6 +25,7 @@ const forecast = {
     precipitation_probability: hours.map(() => 10),
     precipitation: hours.map(() => 0),
     is_day: hours.map(() => 1),
+    visibility: hours.map(() => 10000),
   },
   daily: {
     time: Array.from({ length: 7 }, (_, i) => `2026-12-0${2 + i}`),
