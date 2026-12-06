@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDaily, buildHourly, buildHourlyToday } from "../src/client/api";
+import { buildCurrent, buildDaily, buildHourly, buildHourlyToday, resolveGeocodeResult, ERROR_CITY_AMBIGUOUS } from "../src/client/api";
 
 type Forecast = Parameters<typeof buildHourly>[0];
 
@@ -17,6 +17,7 @@ const forecast = {
     wind_direction_10m: 180,
     weather_code: 1,
     is_day: 1,
+    uv_index: 6.2,
   },
   hourly: {
     time: hours,
@@ -72,5 +73,45 @@ describe("buildDaily", () => {
     expect(daily).toHaveLength(7);
     expect(daily[2].precipitationSum).toBeCloseTo(4.2);
     expect(daily[0].sunrise).toBe("2026-12-02T06:50");
+  });
+});
+
+
+describe("buildCurrent", () => {
+  it("uses the instantaneous UV index, not the daily maximum", () => {
+    const current = buildCurrent(forecast);
+    expect(current.uvIndex).toBe(6.2);
+    expect(current.uvIndex).not.toBe(forecast.daily.uv_index_max[0]);
+  });
+});
+
+describe("resolveGeocodeResult", () => {
+  const tehran = {
+    name: "Tehran",
+    admin1: "Tehran",
+    country: "Iran",
+    latitude: 35.7,
+    longitude: 51.4,
+    timezone: "Asia/Tehran",
+  };
+
+  it("selects the sole exact city-name match from multiple candidates", () => {
+    const result = resolveGeocodeResult([
+      { ...tehran, name: "Tehran" },
+      { ...tehran, name: "Tehran County", latitude: 35.5 },
+    ], "Tehran");
+    expect(result?.name).toBe("Tehran");
+  });
+
+  it("rejects multiple exact matches instead of guessing", () => {
+    expect(() => resolveGeocodeResult([
+      tehran,
+      { ...tehran, admin1: "Other Province", latitude: 36.1 },
+    ], "Tehran")).toThrow(ERROR_CITY_AMBIGUOUS);
+  });
+
+  it("accepts a single non-exact geocoding result", () => {
+    expect(resolveGeocodeResult([{ ...tehran, name: "Tehran Province" }], "Tehran")?.name)
+      .toBe("Tehran Province");
   });
 });

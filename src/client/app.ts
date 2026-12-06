@@ -13,7 +13,7 @@ import { isFavorite, loadFavorites, loadLastLocation, MAX_FAVORITES, removeFavor
 import { evaluateActivities } from "./canIDo.js";
 import { computeEnergyNeed } from "./energy.js";
 import { renderShareCard, shareOrDownload } from "./shareImage.js";
-import { getHighlights, getSuggestions, getWeatherByCity, getWeatherByLocation } from "./api.js";
+import { ERROR_CITY_AMBIGUOUS, getHighlights, getSuggestions, getWeatherByCity, getWeatherByLocation } from "./api.js";
 import { todayInZone } from "./time.js";
 import { groupRainWindows } from "./rainWindows.js";
 import { sortedHeatmapCities } from "./heatmap.js";
@@ -683,6 +683,10 @@ async function runWeatherFetch(
     if (options.silent) return; // محتوای قبلی حفظ می‌شود
     els.errorMessage.textContent = message;
     showState("error");
+    if (err instanceof Error && err.message === ERROR_CITY_AMBIGUOUS) {
+      // Reopen the chooser so the user can distinguish same-name cities.
+      void fetchSuggestions(activeCityForCards);
+    }
   }
 }
 
@@ -778,10 +782,13 @@ async function loadHighlights(): Promise<void> {
 /* ---------- Autocomplete ---------- */
 
 let suggestionsDebounceTimer: number | undefined;
+let suggestionsRequest: AbortController | null = null;
 let currentSuggestions: GeocodeSuggestion[] = [];
 let activeSuggestionIndex = -1;
 
 function closeSuggestions(): void {
+  suggestionsRequest?.abort();
+  suggestionsRequest = null;
   els.suggestions.classList.remove("search__suggestions--open");
   els.suggestions.innerHTML = "";
   currentSuggestions = [];
@@ -828,16 +835,25 @@ function renderSuggestions(items: GeocodeSuggestion[]): void {
 }
 
 async function fetchSuggestions(query: string): Promise<void> {
-  if (query.trim().length < SUGGESTIONS_MIN_LENGTH) {
+  const requestedQuery = query.trim();
+  if (requestedQuery.length < SUGGESTIONS_MIN_LENGTH) {
     closeSuggestions();
     return;
   }
 
+  // Cancel the previous lookup and guard against responses arriving out of order.
+  suggestionsRequest?.abort();
+  const controller = new AbortController();
+  suggestionsRequest = controller;
+
   try {
-    const items = await getSuggestions(query);
+    const items = await getSuggestions(requestedQuery, controller.signal);
+    if (controller.signal.aborted || els.input.value.trim() !== requestedQuery) return;
     renderSuggestions(items);
   } catch {
-    // Non-critical; leave the dropdown as-is.
+    // Aborted and transient failures are non-critical; never replace newer results.
+  } finally {
+    if (suggestionsRequest === controller) suggestionsRequest = null;
   }
 }
 
@@ -849,6 +865,7 @@ function selectSuggestion(item: GeocodeSuggestion): void {
 
 els.input.addEventListener("input", () => {
   window.clearTimeout(suggestionsDebounceTimer);
+  closeSuggestions();
   const value = els.input.value;
   suggestionsDebounceTimer = window.setTimeout(() => fetchSuggestions(value), SUGGESTIONS_DEBOUNCE_MS);
 });
