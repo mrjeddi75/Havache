@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint هنوز TS 7 را پشتیبانی نمی‌کند (lint با خطای load مواجه می‌شود؛
+      # پیگیری: typescript-eslint/typescript-eslint#10940) — تا آن زمان فقط به‌روزرسانی‌های جزئی
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

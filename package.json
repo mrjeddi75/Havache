@@ -1,6 +1,6 @@
 {
   "name": "persian-weather-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "هواچه — سایت استاتیک آب‌وهوا به زبان فارسی (Open-Meteo، بدون سرور و دیتابیس)",
   "type": "module",
   "private": true,
