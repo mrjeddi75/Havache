@@ -9,7 +9,7 @@ type DailyData = {
 };
 type ArchiveResponse = { daily?: DailyData; error?: boolean; reason?: string };
 type CachedRecent = { city: string; start: string; end: string; fetchedAt: number; daily: DailyData };
-type MonthSummary = { month: number; label: string; mean: number | null; max: number | null; min: number | null; rain: number; rainyDays: number };
+type MonthSummary = { month: number; label: string; mean: number | null; max: number | null; min: number | null; rain: number | null; rainyDays: number | null };
 
 const CACHE_KEY = "havache:reports:recent:v1";
 const API = "https://archive-api.open-meteo.com/v1/archive";
@@ -112,8 +112,9 @@ function average(values: (number | null)[]): number | null {
   const valid = values.filter((v): v is number => v !== null && Number.isFinite(v));
   return valid.length ? valid.reduce((a,b) => a+b, 0) / valid.length : null;
 }
-function sum(values: (number | null)[]): number {
-  return values.reduce((total, value) => total + (value !== null && Number.isFinite(value) ? value : 0), 0);
+function sum(values: (number | null)[]): number | null {
+  const valid = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  return valid.length ? valid.reduce((total, value) => total + value, 0) : null;
 }
 function summarize(daily: DailyData): MonthSummary[] {
   return MONTHS.map((label, index) => {
@@ -133,7 +134,7 @@ function summarize(daily: DailyData): MonthSummary[] {
       max: maxes.length ? Math.max(...maxes) : null,
       min: mins.length ? Math.min(...mins) : null,
       rain: sum(rainValues),
-      rainyDays: rainValues.filter((v) => v !== null && v >= 1).length,
+      rainyDays: rainValues.some((v) => v !== null) ? rainValues.filter((v) => v !== null && v >= 1).length : null,
     };
   });
 }
@@ -154,8 +155,8 @@ function drawCharts(months: MonthSummary[]): void {
   });
   const line = points.filter((p) => p.v !== null).map((p) => `${p.x},${p.y}`).join(" ");
   $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه"><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/><polyline points="${line}" class="temp-line"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4" class="temp-dot"/><text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
-  const maxRain = Math.max(1, ...months.map((m) => m.rain));
-  $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain ? fmt(m.rain,0) : ""}</span><div class="rain-bar" style="height:${Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
+  const maxRain = Math.max(1, ...months.map((m) => m.rain ?? 0));
+  $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : m.rain ? fmt(m.rain,0) : "۰"}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
 function render(daily: DailyData, city: string, year: number, source: string): void {
   const months = summarize(daily);
@@ -163,23 +164,23 @@ function render(daily: DailyData, city: string, year: number, source: string): v
   const maxes = daily.temperature_2m_max.filter((v): v is number => v !== null);
   const mins = daily.temperature_2m_min.filter((v): v is number => v !== null);
   const rain = sum(daily.precipitation_sum);
-  const rainyDays = daily.precipitation_sum.filter((v) => v !== null && v >= 1).length;
+  const rainyDays = daily.precipitation_sum.some((v) => v !== null) ? daily.precipitation_sum.filter((v) => v !== null && v >= 1).length : null;
   $("report-title").textContent = `گزارش آب‌وهوای ${city}`;
   $("report-subtitle").textContent = `سال ${year.toLocaleString("fa-IR")}`;
   $("average-temp").textContent = fmt(average(means)) + "°";
   $("max-temp").textContent = (maxes.length ? fmt(Math.max(...maxes)) : "—") + "°";
   $("min-temp").textContent = (mins.length ? fmt(Math.min(...mins)) : "—") + "°";
   $("total-rain").textContent = fmt(rain,0) + " mm";
-  $("rainy-days").textContent = rainyDays.toLocaleString("fa-IR") + " روز";
+  $("rainy-days").textContent = rainyDays === null ? "—" : rainyDays.toLocaleString("fa-IR") + " روز";
   const warmest = [...months].filter((m) => m.mean !== null).sort((a,b) => (b.mean ?? 0)-(a.mean ?? 0))[0];
-  const wettest = [...months].sort((a,b) => b.rain-a.rain)[0];
+  const wettest = [...months].filter((m) => m.rain !== null).sort((a,b) => (b.rain ?? 0)-(a.rain ?? 0))[0];
   $("plain-summary").textContent = daily.time.length
     ? `در ${city}، گرم‌ترین ماه ${warmest?.label ?? "نامشخص"} بوده و بیشترین بارندگی در ${wettest?.label ?? "نامشخص"} ثبت شده است.`
     : "برای این سال داده قابل‌نمایشی وجود ندارد.";
   $("data-note").textContent = source === "older"
     ? "این سال مستقیماً از آرشیو دریافت شد و در حافظه بلندمدت مرورگر ذخیره نشد."
     : source === "cache" ? "این گزارش از اطلاعات ذخیره‌شده پنج سال اخیر نمایش داده شده است." : "اطلاعات پنج سال اخیر دریافت و در حافظه همین مرورگر ذخیره شد.";
-  $("monthly-rows").innerHTML = months.map((m) => `<tr><th>${m.label}</th><td>${fmt(m.mean)}°</td><td>${fmt(m.max)}°</td><td>${fmt(m.min)}°</td><td>${fmt(m.rain,0)}</td><td>${m.rainyDays.toLocaleString("fa-IR")}</td></tr>`).join("");
+  $("monthly-rows").innerHTML = months.map((m) => `<tr><th>${m.label}</th><td>${fmt(m.mean)}°</td><td>${fmt(m.max)}°</td><td>${fmt(m.min)}°</td><td>${fmt(m.rain,0)}</td><td>${m.rainyDays === null ? "—" : m.rainyDays.toLocaleString("fa-IR")}</td></tr>`).join("");
   drawCharts(months);
   results.hidden = false;
 }
