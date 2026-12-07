@@ -21,5 +21,18 @@ describe("reports page wiring", () => {
     expect(citySelect.options.length).toBeGreaterThan(20); // شهرها اضافه شده‌اند
     expect(yearSelect.options.length).toBeGreaterThan(50); // سال‌ها تا ۱۳۱۹
     expect(document.getElementById("report-results")?.hidden).toBe(true);
+    // همه‌ی شناسه‌هایی که render لمس می‌کند باید در HTML باشند
+    const renderIds = [
+      "report-title", "report-subtitle", "average-temp", "max-temp", "min-temp",
+      "total-rain", "rainy-days", "total-snow", "snowy-days", "sunshine-total",
+      "plain-summary", "heatmap", "cumulative-chart", "cumulative-note",
+      "weather-bar", "weather-legend", "wind-stats", "wind-rose",
+      "sunshine-chart", "sunshine-note", "daylight-chart", "daylight-note",
+      "record-cards", "monthly-rows", "month-detail", "month-detail-title",
+      "month-detail-chips", "month-detail-chart", "data-note",
+    ];
+    for (const id of renderIds) {
+      expect(document.getElementById(id), `missing #${id}`).not.toBeNull();
+    }
   });
 });

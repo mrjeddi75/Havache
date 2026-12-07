@@ -27,7 +27,7 @@ function day(date: string, overrides: Partial<DayRecord> = {}): DayRecord {
     appMax: null,
     appMin: null,
     sunshine: null,
-    uv: null,
+    daylight: null,
     code: null,
     ...overrides,
   };
@@ -119,10 +119,10 @@ describe("dominantWindDir و windRoseBins", () => {
 
 describe("monthly", () => {
   const days = [
-    day("2025-03-25", { month: 1, tmean: 10, tmax: 15, tmin: 5, precip: 2, snow: 1, sunshine: 3600, uv: 4 }),
-    day("2025-04-01", { month: 2, tmean: 20, tmax: 26, tmin: 12, precip: 0, snow: 0, sunshine: 7200, uv: 7 }),
-    day("2025-04-10", { month: 1, tmean: 12, tmax: 18, tmin: 6, precip: 6, snow: null, sunshine: null, uv: 6 }),
-    day("2025-05-01", { month: 2, tmean: 22, tmax: 30, tmin: 14, precip: 0.4, snow: 0, sunshine: 3600, uv: 8 }),
+    day("2025-03-25", { month: 1, tmean: 10, tmax: 15, tmin: 5, precip: 2, snow: 1, sunshine: 3600, daylight: 39600 }),
+    day("2025-04-01", { month: 2, tmean: 20, tmax: 26, tmin: 12, precip: 0, snow: 0, sunshine: 7200, daylight: 43200 }),
+    day("2025-04-10", { month: 1, tmean: 12, tmax: 18, tmin: 6, precip: 6, snow: null, sunshine: null, daylight: 37800 }),
+    day("2025-05-01", { month: 2, tmean: 22, tmax: 30, tmin: 14, precip: 0.4, snow: 0, sunshine: 3600, daylight: 45000 }),
   ];
 
   it("بر اساس ماه شمسی گروه‌بندی و میانگین/جمع می‌گیرد", () => {
@@ -145,12 +145,12 @@ describe("monthly", () => {
     expect(months[1].snowyDays).toBe(0);
   });
 
-  it("ساعات آفتابی از ثانیه به ساعت تبدیل و بیشینه UV ثبت می‌شود", () => {
+  it("ساعات آفتابی و میانگین طول روز از ثانیه به ساعت تبدیل می‌شوند", () => {
     const months = monthly(days);
     expect(months[0].sunshineHours).toBeCloseTo(1, 5); // فقط ۳۶۰۰ ثانیه؛ روز دیگر داده ندارد
     expect(months[1].sunshineHours).toBeCloseTo(3, 5); // ۷۲۰۰+۳۶۰۰
-    expect(months[1].uvMax).toBe(8);
-    expect(months[0].uvMax).toBe(6);
+    expect(months[0].daylightAvgHours).toBeCloseTo(10.75, 5); // (۱۱+۱۰٫۵)/۲
+    expect(months[1].daylightAvgHours).toBeCloseTo(12.25, 5); // (۱۲+۱۲٫۵)/۲
   });
 
   it("ماه‌های بدون داده مقدار null می‌گیرند", () => {
@@ -162,10 +162,10 @@ describe("monthly", () => {
 
 describe("summarizeYear", () => {
   const days = [
-    day("2025-01-10", { month: 10, tmean: 2, tmax: 6, tmin: -2, precip: 0, snow: 4, gust: 30, windMax: 15, windDir: 300, appMax: 3, appMin: -6, sunshine: 3600, uv: 2, code: 71 }),
-    day("2025-06-20", { month: 4, tmean: 30, tmax: 38, tmin: 22, precip: 0, snow: 0, gust: 45, windMax: 25, windDir: 90, appMax: 41, appMin: 24, sunshine: 43200, uv: 11, code: 0 }),
-    day("2025-06-21", { month: 4, tmean: 31, tmax: 36, tmin: 23, precip: 0.2, snow: 0, gust: 20, windMax: 12, windDir: 90, appMax: 39, appMin: 25, sunshine: 39600, uv: 10, code: 95 }),
-    day("2025-06-22", { month: 4, tmean: 32, tmax: 40, tmin: 24, precip: 0, snow: 0, gust: 18, windMax: 10, windDir: 90, appMax: 44, appMin: 26, sunshine: 41400, uv: 12, code: 1 }),
+    day("2025-01-10", { month: 10, tmean: 2, tmax: 6, tmin: -2, precip: 0, snow: 4, gust: 30, windMax: 15, windDir: 300, appMax: 3, appMin: -6, sunshine: 3600, daylight: 36000, code: 71 }),
+    day("2025-06-20", { month: 4, tmean: 30, tmax: 38, tmin: 22, precip: 0, snow: 0, gust: 45, windMax: 25, windDir: 90, appMax: 41, appMin: 24, sunshine: 43200, daylight: 50400, code: 0 }),
+    day("2025-06-21", { month: 4, tmean: 31, tmax: 36, tmin: 23, precip: 0.2, snow: 0, gust: 20, windMax: 12, windDir: 90, appMax: 39, appMin: 25, sunshine: 39600, daylight: 50400, code: 95 }),
+    day("2025-06-22", { month: 4, tmean: 32, tmax: 40, tmin: 24, precip: 0, snow: 0, gust: 18, windMax: 10, windDir: 90, appMax: 44, appMin: 26, sunshine: 41400, daylight: 52200, code: 1 }),
   ];
 
   it("جمع‌های سالانه درست است", () => {
@@ -177,6 +177,7 @@ describe("summarizeYear", () => {
     expect(summary.totals.hotDays).toBe(3); // ۳۸، ۳۶ و ۴۰
     expect(summary.totals.freezingDays).toBe(1);
     expect(summary.totals.sunshineHours).toBeCloseTo(35.5, 5); // (۳۶۰۰+۴۳۲۰۰+۳۹۶۰۰+۴۱۴۰۰)/۳۶۰۰
+    expect(summary.totals.daylightHours).toBeCloseTo(52.5, 5); // (۳۶۰۰۰+۵۰۴۰۰+۵۰۴۰۰+۵۲۲۰۰)/۳۶۰۰
   });
 
   it("افراط‌ها با تاریخ درست برمی‌گردند", () => {
@@ -186,8 +187,8 @@ describe("summarizeYear", () => {
     expect(summary.maxGust?.date).toBe("2025-06-20");
     expect(summary.feelsHot?.date).toBe("2025-06-22");
     expect(summary.feelsCold?.date).toBe("2025-01-10");
-    expect(summary.maxUv?.date).toBe("2025-06-22");
-    expect(summary.maxUv?.uv).toBe(12);
+    expect(summary.longestDay?.date).toBe("2025-06-22");
+    expect(summary.shortestDay?.date).toBe("2025-01-10");
   });
 
   it("ترکیب هوا با دسته‌های weatherCodes شمرده می‌شود", () => {

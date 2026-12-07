@@ -78,7 +78,7 @@
 
 /* نوارهای آفتاب و UV */
 .rain-bar--sun{background:linear-gradient(180deg,#fbbf24,#d97706)}
-.rain-bar--uv{background:linear-gradient(180deg,#a78bfa,#7c3aed)}
+.rain-bar--day{background:linear-gradient(180deg,#a5b4fc,#6366f1)}
 
 /* رکوردها */
 .record-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
