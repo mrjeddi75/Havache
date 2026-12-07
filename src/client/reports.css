@@ -15,7 +15,7 @@
 .report-status{margin:0;color:var(--report-muted);font-size:.9rem}.report-status.is-error{color:var(--bad)}
 .report-heading h2{margin:0;font-size:1.35rem}.report-heading p{margin:3px 0;color:var(--report-muted)}
 .report-tag{background:var(--cat-rain-bg);color:var(--color-primary);padding:7px 12px;border-radius:99px;font-size:.78rem}
-.summary-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
 .summary-card,.report-panel{background:var(--report-card);border:1px solid var(--color-border);border-radius:17px;padding:17px;box-shadow:var(--shadow-card-sm)}
 .summary-card{display:flex;flex-direction:column;gap:7px}.summary-card span,.summary-card small{color:var(--report-muted);font-size:.8rem}.summary-card strong{font-size:1.45rem;color:var(--color-primary-deep);direction:ltr;text-align:right}
 .summary-card--main{background:var(--cat-rain-bg);border-color:transparent}.summary-card--main strong{font-size:1.8rem}
@@ -25,10 +25,71 @@
 .plain-summary p{margin:0;color:var(--color-text);line-height:1.9}
 .table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:.84rem}th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--color-border)}thead th{color:var(--report-muted);font-weight:600}tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
 .data-note,.reports-footer{color:var(--report-muted);font-size:.78rem;line-height:1.8}.reports-footer{margin-top:auto;padding-top:12px;border-top:1px solid var(--color-border)}.reports-footer a{color:var(--color-primary)}
-@media(max-width:760px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-card--main{grid-column:span 2}.report-grid{grid-template-columns:1fr}.report-filters{grid-template-columns:1fr 1fr}.report-filters button{grid-column:span 2}.reports-intro{padding:20px}.reports-page{padding:16px 12px 32px}}
+@media(max-width:760px){.report-grid{grid-template-columns:1fr}.report-filters{grid-template-columns:1fr 1fr}.report-filters button{grid-column:span 2}.reports-intro{padding:20px}.reports-page{padding:16px 12px 32px}}
 @media(max-width:420px){.report-filters{grid-template-columns:1fr}.report-filters button{grid-column:auto}.reports-header{align-items:flex-start}.reports-actions{gap:8px}}
 
 .chart-legend{display:flex;justify-content:center;gap:18px;margin-top:8px;color:var(--report-muted);font-size:.75rem}
 .chart-legend span{display:inline-flex;align-items:center;gap:6px}
 .chart-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .legend-cold{background:#2563eb}.legend-mild{background:#14b8a6}.legend-hot{background:#f97316}
+
+.muted-note{margin:10px 0 0;color:var(--report-muted);font-size:.78rem;line-height:1.8}
+
+/* تقویم دمایی سال */
+.heatmap-scroll{overflow-x:auto;padding-bottom:6px}
+.hm-months{position:relative;height:18px;margin-bottom:4px}
+.hm-month{position:absolute;top:0;transform:translateX(-50%);font-size:.68rem;color:var(--report-muted);white-space:nowrap}
+.heatmap-grid{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px;width:max-content}
+.hm-cell{width:12px;height:12px;border-radius:3px;background:var(--color-border);display:block}
+.hm-cell--pad{background:transparent}
+.hm-cell--empty{background:var(--color-border);opacity:.45}
+.hm-legend{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:.72rem;color:var(--report-muted);flex-wrap:wrap}
+.hm-gradient{width:120px;height:9px;border-radius:99px;background:linear-gradient(90deg,#1e6fd9,#38bdf8,#f5c623,#d9531e);display:inline-block}
+.hm-legend-title{flex-basis:100%}
+
+/* بارش تجمعی و نمودار روزانه */
+.day-line{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.day-line--max{stroke:#f97316}
+.day-line--min{stroke:#2563eb}
+.day-rain-bar{fill:#38bdf8}
+
+/* ترکیب هوا */
+.weather-bar{display:flex;height:22px;border-radius:99px;overflow:hidden;background:var(--color-border)}
+.wseg{display:block;min-width:2px}
+.weather-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px;font-size:.78rem;color:var(--report-muted)}
+.wlegend-item{display:inline-flex;align-items:center;gap:6px}
+.wlegend-item i{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+/* باد */
+.wind-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.wind-stats{flex:1 1 220px;display:flex;flex-direction:column;gap:12px}
+.wind-stat{display:flex;flex-direction:column;gap:2px}
+.wind-stat span,.wind-stat small{color:var(--report-muted);font-size:.76rem}
+.wind-stat strong{font-size:1.05rem;color:var(--color-primary-deep)}
+.wind-rose{flex:0 0 160px}
+.wind-rose svg{display:block;width:160px;height:160px}
+.rose-spoke{stroke:var(--color-primary);stroke-width:7;stroke-linecap:round}
+.rose-hub{fill:var(--color-primary-deep)}
+.rose-label{font:11px var(--font-family);fill:var(--report-muted);text-anchor:middle}
+
+/* نوارهای آفتاب و UV */
+.rain-bar--sun{background:linear-gradient(180deg,#fbbf24,#d97706)}
+.rain-bar--uv{background:linear-gradient(180deg,#a78bfa,#7c3aed)}
+
+/* رکوردها */
+.record-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.record-card{display:flex;flex-direction:column;gap:6px;padding:13px 15px;border:1px solid var(--color-border);border-radius:14px;background:var(--color-surface)}
+.record-card span{color:var(--report-muted);font-size:.76rem}
+.record-card strong{font-size:1.02rem;color:var(--color-primary-deep);line-height:1.7}
+.record-card small{color:var(--report-muted);font-size:.72rem;line-height:1.7}
+
+/* جدول و جزئیات ماهانه */
+#monthly-rows tr{cursor:pointer}
+#monthly-rows tr:hover{background:var(--cat-rain-bg)}
+#monthly-rows tr:focus-visible{outline:2px solid var(--color-primary);outline-offset:-2px}
+.month-detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.month-detail-head h3{margin:0}
+.ghost-btn{border:1px solid var(--color-border);background:transparent;color:var(--color-text);padding:7px 14px;border-radius:99px;cursor:pointer;font:inherit;font-size:.8rem}
+.ghost-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+.chip{background:var(--cat-rain-bg);color:var(--color-primary-deep);border-radius:99px;padding:6px 12px;font-size:.75rem}
