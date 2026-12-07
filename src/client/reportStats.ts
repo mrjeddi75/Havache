@@ -21,7 +21,8 @@ export interface DayRecord {
   appMin: number | null;
   /** مدت تابش آفتاب بر حسب ثانیه (واحد Open-Meteo) */
   sunshine: number | null;
-  uv: number | null;
+  /** طول روز بر حسب ثانیه (daylight_duration) */
+  daylight: number | null;
   code: number | null;
 }
 
@@ -38,7 +39,8 @@ export interface MonthStat {
   rainyDays: number | null;
   snowyDays: number | null;
   sunshineHours: number | null;
-  uvMax: number | null;
+  /** میانگین ساعات طول روز در این ماه */
+  daylightAvgHours: number | null;
   days: DayRecord[];
 }
 
@@ -62,6 +64,7 @@ export interface YearSummary {
     rainyDays: number;
     snowyDays: number;
     sunshineHours: number;
+    daylightHours: number;
     hotDays: number;
     freezingDays: number;
   };
@@ -70,7 +73,8 @@ export interface YearSummary {
   maxGust: DayRecord | null;
   feelsHot: DayRecord | null;
   feelsCold: DayRecord | null;
-  maxUv: DayRecord | null;
+  longestDay: DayRecord | null;
+  shortestDay: DayRecord | null;
   longestDry: Span;
   longestHeat: Span;
   frost: FrostInfo;
@@ -176,7 +180,7 @@ function sumOf(values: (number | null)[]): number | null {
 }
 
 /** روز افراطی (بیشینه/کمینه) برای یکی از فیلدهای عددی */
-export function extremeDay(days: DayRecord[], key: "tmax" | "tmin" | "gust" | "windMax" | "appMax" | "appMin" | "uv" | "precip", mode: "max" | "min"): DayRecord | null {
+export function extremeDay(days: DayRecord[], key: "tmax" | "tmin" | "gust" | "windMax" | "appMax" | "appMin" | "daylight" | "precip", mode: "max" | "min"): DayRecord | null {
   let best: DayRecord | null = null;
   for (const day of days) {
     const value = day[key];
@@ -195,7 +199,7 @@ export function monthly(days: DayRecord[]): MonthStat[] {
     const precipValues = monthDays.map((day) => day.precip);
     const snowValues = monthDays.map((day) => day.snow);
     const sunshineValues = monthDays.map((day) => day.sunshine).filter((v): v is number => v !== null && Number.isFinite(v));
-    const uvValues = monthDays.map((day) => day.uv).filter((v): v is number => v !== null && Number.isFinite(v));
+    const daylightValues = monthDays.map((day) => day.daylight).filter((v): v is number => v !== null && Number.isFinite(v));
     const maxes = monthDays.map((day) => day.tmax).filter((v): v is number => v !== null);
     const mins = monthDays.map((day) => day.tmin).filter((v): v is number => v !== null);
     return {
@@ -209,14 +213,14 @@ export function monthly(days: DayRecord[]): MonthStat[] {
       rainyDays: precipValues.some((v) => v !== null) ? precipValues.filter((v) => v !== null && v >= WET_DAY_MM).length : null,
       snowyDays: snowValues.some((v) => v !== null) ? snowValues.filter((v) => v !== null && v >= WET_DAY_MM).length : null,
       sunshineHours: sunshineValues.length ? sunshineValues.reduce((a, b) => a + b, 0) / 3600 : null,
-      uvMax: uvValues.length ? Math.max(...uvValues) : null,
+      daylightAvgHours: daylightValues.length ? daylightValues.reduce((a, b) => a + b, 0) / daylightValues.length / 3600 : null,
       days: monthDays,
     };
   });
 }
 
 export function summarizeYear(days: DayRecord[]): YearSummary {
-  const totals = { rain: 0, snow: 0, rainyDays: 0, snowyDays: 0, sunshineHours: 0, hotDays: 0, freezingDays: 0 };
+  const totals = { rain: 0, snow: 0, rainyDays: 0, snowyDays: 0, sunshineHours: 0, daylightHours: 0, hotDays: 0, freezingDays: 0 };
   const weatherCounts: Partial<Record<Category, number>> = {};
   for (const day of days) {
     totals.rain += day.precip ?? 0;
@@ -224,6 +228,7 @@ export function summarizeYear(days: DayRecord[]): YearSummary {
     if ((day.precip ?? 0) >= WET_DAY_MM) totals.rainyDays += 1;
     if ((day.snow ?? 0) >= WET_DAY_MM) totals.snowyDays += 1;
     totals.sunshineHours += (day.sunshine ?? 0) / 3600;
+    totals.daylightHours += (day.daylight ?? 0) / 3600;
     if (day.tmax !== null && day.tmax >= HEAT_THRESHOLD) totals.hotDays += 1;
     if (day.tmin !== null && day.tmin < 0) totals.freezingDays += 1;
     if (day.code !== null) {
@@ -238,7 +243,8 @@ export function summarizeYear(days: DayRecord[]): YearSummary {
     maxGust: extremeDay(days, "gust", "max"),
     feelsHot: extremeDay(days, "appMax", "max"),
     feelsCold: extremeDay(days, "appMin", "min"),
-    maxUv: extremeDay(days, "uv", "max"),
+    longestDay: extremeDay(days, "daylight", "max"),
+    shortestDay: extremeDay(days, "daylight", "min"),
     longestDry: longestSpan(days, isDryDay),
     longestHeat: longestSpan(days, isHeatDay),
     frost: frostDates(days),

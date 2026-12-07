@@ -46,7 +46,7 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 - 31 provincial capitals as quick-pick cards, autocomplete search for any city
 - Nationwide hottest/coldest city and a color heatmap of all 31 capitals, sorted hottest → coldest with a small current-conditions icon per city
 - **Installable PWA**: add to home screen, offline shell (the last viewed data comes back from localStorage), generated app icons + OG image (no external image tools — a deterministic pixel painter in `scripts/make-icons.mjs`)
-- **Historical yearly reports** (`reports.html`): pick a city and any Persian year since 1319 — monthly temperature/rain tables and charts, a 365-day temperature calendar heatmap, cumulative rainfall curve, weather-composition bar, wind rose + gust records, monthly sunshine hours, UV index, record cards (longest dry spell / heat streak, first & last frost, feels-like extremes) and a tap-to-expand daily chart per month
+- **Historical yearly reports** (`reports.html`): pick a city and any Persian year since 1319 — monthly temperature/rain tables and charts, a 365-day temperature calendar heatmap, cumulative rainfall curve, weather-composition bar, wind rose + gust records, monthly sunshine hours, daylight length with sunny-share, record cards (longest dry spell / heat streak, first & last frost, feels-like extremes) and a tap-to-expand daily chart per month
 - Share-link previews (Open Graph / Twitter cards), `robots.txt` + `sitemap.xml`
 - Light/dark theme, mobile-first layout
 

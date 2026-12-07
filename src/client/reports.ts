@@ -33,7 +33,7 @@ type DailyData = {
   apparent_temperature_max: (number | null)[];
   apparent_temperature_min: (number | null)[];
   sunshine_duration: (number | null)[];
-  uv_index_max: (number | null)[];
+  daylight_duration: (number | null)[];
 };
 type RawDaily = {
   time: string[];
@@ -46,16 +46,18 @@ type RawDaily = {
   weather_code?: DailyColumn;
   wind_speed_10m_max?: DailyColumn;
   windgusts_10m_max?: DailyColumn;
+  wind_gusts_10m_max?: DailyColumn;
   winddirection_10m_dominant?: DailyColumn;
+  wind_direction_10m_dominant?: DailyColumn;
   apparent_temperature_max?: DailyColumn;
   apparent_temperature_min?: DailyColumn;
   sunshine_duration?: DailyColumn;
-  uv_index_max?: DailyColumn;
+  daylight_duration?: DailyColumn;
 };
 type ArchiveResponse = { daily?: RawDaily; error?: boolean; reason?: string };
 type CachedRecent = { city: string; start: string; end: string; fetchedAt: number; daily: DailyData };
 
-const CACHE_KEY = "havache:reports:recent:v2";
+const CACHE_KEY = "havache:reports:recent:v3";
 const API = "https://archive-api.open-meteo.com/v1/archive";
 const MONTHS = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -122,14 +124,14 @@ function normalizeDaily(raw: RawDaily): DailyData {
     temperature_2m_min: col(raw.temperature_2m_min),
     precipitation_sum: col(raw.precipitation_sum),
     snowfall_sum: col(raw.snowfall_sum),
-    weathercode: col(raw.weathercode ?? raw.weather_code),
+    weathercode: col(raw.weather_code ?? raw.weathercode),
     wind_speed_10m_max: col(raw.wind_speed_10m_max),
-    windgusts_10m_max: col(raw.windgusts_10m_max),
-    winddirection_10m_dominant: col(raw.winddirection_10m_dominant),
+    windgusts_10m_max: col(raw.wind_gusts_10m_max ?? raw.windgusts_10m_max),
+    winddirection_10m_dominant: col(raw.wind_direction_10m_dominant ?? raw.winddirection_10m_dominant),
     apparent_temperature_max: col(raw.apparent_temperature_max),
     apparent_temperature_min: col(raw.apparent_temperature_min),
     sunshine_duration: col(raw.sunshine_duration),
-    uv_index_max: col(raw.uv_index_max),
+    daylight_duration: col(raw.daylight_duration),
   };
 }
 async function fetchDaily(cityName: string, start: string, end: string): Promise<DailyData> {
@@ -148,14 +150,14 @@ async function fetchDaily(cityName: string, start: string, end: string): Promise
       "temperature_2m_min",
       "precipitation_sum",
       "snowfall_sum",
-      "weathercode",
+      "weather_code",
       "wind_speed_10m_max",
-      "windgusts_10m_max",
-      "winddirection_10m_dominant",
+      "wind_gusts_10m_max",
+      "wind_direction_10m_dominant",
       "apparent_temperature_max",
       "apparent_temperature_min",
       "sunshine_duration",
-      "uv_index_max",
+      "daylight_duration",
     ].join(",")
   );
   url.searchParams.set("timezone", "Asia/Tehran");
@@ -170,7 +172,7 @@ async function fetchDaily(cityName: string, start: string, end: string): Promise
 }
 function mergeAndFilter(daily: DailyData, start: string, end: string): DailyData {
   const indices = daily.time.map((d, i) => ({ d, i })).filter(({ d }) => d >= start && d <= end);
-  const pick = (values: (number | null)[]) => indices.map(({ i }) => values[i] ?? null);
+  const pick = (values: (number | null)[] | undefined) => indices.map(({ i }) => values?.[i] ?? null);
   return {
     time: indices.map(({ d }) => d),
     temperature_2m_mean: pick(daily.temperature_2m_mean),
@@ -185,7 +187,7 @@ function mergeAndFilter(daily: DailyData, start: string, end: string): DailyData
     apparent_temperature_max: pick(daily.apparent_temperature_max),
     apparent_temperature_min: pick(daily.apparent_temperature_min),
     sunshine_duration: pick(daily.sunshine_duration),
-    uv_index_max: pick(daily.uv_index_max),
+    daylight_duration: pick(daily.daylight_duration),
   };
 }
 async function loadForYear(city: string, year: number): Promise<{ daily: DailyData; source: "cache" | "recent" | "older" }> {
@@ -227,7 +229,7 @@ function buildDays(daily: DailyData): DayRecord[] {
     appMax: daily.apparent_temperature_max[i] ?? null,
     appMin: daily.apparent_temperature_min[i] ?? null,
     sunshine: daily.sunshine_duration[i] ?? null,
-    uv: daily.uv_index_max[i] ?? null,
+    daylight: daily.daylight_duration[i] ?? null,
     code: daily.weathercode[i] ?? null,
   }));
 }
@@ -398,12 +400,21 @@ function renderSunshine(months: MonthStat[]): void {
   $("sunshine-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.sunshineHours,0)} ساعت"><span class="rain-value">${m.sunshineHours === null ? "—" : fmt(m.sunshineHours,0)}</span><div class="rain-bar rain-bar--sun" style="height:${m.sunshineHours === null ? 0 : Math.max(2,m.sunshineHours/maxSun*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
 
-function renderUv(months: MonthStat[], summary: YearSummary): void {
-  const maxUv = Math.max(1, ...months.map((m) => m.uvMax ?? 0));
-  $("uv-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: بیشینه ${fmt(m.uvMax)}"><span class="rain-value">${m.uvMax === null ? "—" : fmt(m.uvMax)}</span><div class="rain-bar rain-bar--uv" style="height:${m.uvMax === null ? 0 : Math.max(2,m.uvMax/maxUv*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
-  $("uv-note").textContent = summary.maxUv && summary.maxUv.uv !== null
-    ? `بیشینه‌ی شاخص UV در این سال ${fmt(summary.maxUv.uv)} ثبت شد (${fmtDay(summary.maxUv.date)}). ماه‌هایی با بیشینه‌ی ${fmt(8,0)} یا بیشتر، پرخطر محسوب می‌شوند.`
-    : "داده‌ای برای شاخص UV این سال ثبت نشده است.";
+function renderDaylight(months: MonthStat[], summary: YearSummary): void {
+  const maxDaylight = Math.max(1, ...months.map((m) => m.daylightAvgHours ?? 0));
+  $("daylight-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.daylightAvgHours)} ساعت نور روز"><span class="rain-value">${m.daylightAvgHours === null ? "—" : fmt(m.daylightAvgHours)}</span><div class="rain-bar rain-bar--day" style="height:${m.daylightAvgHours === null ? 0 : Math.max(2,m.daylightAvgHours/maxDaylight*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
+  const parts: string[] = [];
+  if (summary.longestDay && summary.longestDay.daylight !== null) {
+    parts.push(`بلندترین روز سال ${fmt(summary.longestDay.daylight / 3600)} ساعت نور داشت (${fmtDay(summary.longestDay.date)})`);
+  }
+  if (summary.shortestDay && summary.shortestDay.daylight !== null) {
+    parts.push(`کوتاه‌ترین روز ${fmt(summary.shortestDay.daylight / 3600)} ساعت (${fmtDay(summary.shortestDay.date)})`);
+  }
+  if (summary.totals.daylightHours > 0) {
+    const share = Math.round((summary.totals.sunshineHours / summary.totals.daylightHours) * 100);
+    parts.push(`به‌طور میانگین ${fmt(share,0)}٪ از طول روز آفتابی بود`);
+  }
+  $("daylight-note").textContent = parts.length ? parts.join("؛ ") + "." : "داده‌ای برای طول روز این سال ثبت نشده است.";
 }
 
 function spanNote(span: Span, empty: string): string {
@@ -583,7 +594,7 @@ function render(daily: DailyData, city: string, year: number, source: string): v
   renderWeather(summary);
   renderWind(summary, days);
   renderSunshine(months);
-  renderUv(months, summary);
+  renderDaylight(months, summary);
   renderRecords(summary);
   $("monthly-rows").innerHTML = months.map((m) => `<tr data-month="${m.month}" tabindex="0" role="button" title="نمایش جزئیات روزانه‌ی ${m.label}"><th>${m.label}</th><td>${fmt(m.mean)}°</td><td>${fmt(m.max)}°</td><td>${fmt(m.min)}°</td><td>${fmt(m.rain,0)}</td><td>${fmt(m.snow,0)}</td><td>${m.rainyDays === null ? "—" : fmt(m.rainyDays,0)}</td></tr>`).join("");
   $("month-detail").hidden = true;
