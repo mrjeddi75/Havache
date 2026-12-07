@@ -625,6 +625,16 @@ function buildShareData(data: WeatherResponse) {
 function renderWeather(data: WeatherResponse): void {
   currentWeather = data;
   currentLocation = locationFromResponse(data);
+  const reportsLink = document.getElementById("hero-reports") as HTMLAnchorElement | null;
+  const reportCity = CITIES.find((city) => city.name === data.location.name);
+  if (reportsLink) {
+    reportsLink.hidden = !reportCity;
+    if (reportCity) {
+      const currentYear = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", timeZone: "Asia/Tehran" }).format(new Date());
+      reportsLink.href = `./reports.html?${new URLSearchParams({ city: reportCity.name, year: currentYear }).toString()}`;
+      reportsLink.setAttribute("aria-label", `نمایش گزارش آب‌وهوای سال جاری ${reportCity.name}`);
+    }
+  }
   updateFavoriteButton();
   renderCanDo(data);
   renderEnergyNeed(data.daily);
