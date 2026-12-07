@@ -92,13 +92,12 @@ function mergeAndFilter(daily: DailyData, start: string, end: string): DailyData
 async function loadForYear(city: string, year: number): Promise<{ daily: DailyData; source: "cache" | "recent" | "older" }> {
   const range = yearRange(year);
   const cache = readCache();
-  if (cache && cache.city === city && range.start >= cache.start && range.end <= cache.end) {
+  if (cache && Date.now() - cache.fetchedAt < 24 * 60 * 60 * 1000 && cache.city === city && range.start >= cache.start && range.end <= cache.end) {
     return { daily: mergeAndFilter(cache.daily, range.start, range.end), source: "cache" };
   }
-  const currentYear = persianYear(new Date());
   const recentStart = subtractYears(todayIso(), 5);
-  if (year >= persianYear(new Date(recentStart + "T00:00:00Z"))) {
-    const start = cache?.city === city && cache.start <= recentStart ? cache.start : recentStart;
+  if (range.start >= recentStart) {
+    const start = recentStart;
     const end = todayIso();
     const daily = await fetchDaily(city, start, end);
     writeCache({ city, start, end, fetchedAt: Date.now(), daily });
@@ -204,7 +203,8 @@ function init(): void {
   }
   citySelect.value = "تهران";
   yearSelect.value = String(nowYear);
-  const savedTheme = localStorage.getItem("havache-theme");
+  let savedTheme: string | null = null;
+  try { savedTheme = localStorage.getItem("havache-theme"); } catch { /* storage is optional */ }
   document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
   themeButton.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
