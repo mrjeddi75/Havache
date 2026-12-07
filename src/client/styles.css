@@ -356,36 +356,46 @@ body {
 
 .city-card {
   aspect-ratio: 1 / 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 4px;
+  background: var(--color-surface);
+  border: 0;
+  box-shadow: var(--shadow-card-sm);
+  border-radius: var(--radius-md);
+  color: var(--color-primary-deep);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.city-card:hover { box-shadow: var(--shadow-card); }
+.city-card:active { transform: scale(0.98); }
+.city-card__select {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  background: var(--color-surface);
-  border: none;
-  box-shadow: var(--shadow-card-sm);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   cursor: pointer;
-  font-family: inherit;
-  color: var(--color-primary-deep);
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-  padding: var(--space-2);
+  font: inherit;
+  color: inherit;
+  padding: 2px;
 }
-
-.city-card:hover {
-  box-shadow: var(--shadow-card);
-}
-
-.city-card:active {
-  transform: scale(0.96);
-}
-
-.city-card:focus-visible {
+.city-card__select:focus-visible,.city-card__report:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
-
-.city-card[aria-pressed="true"] {
+.city-card:has(.city-card__select[aria-pressed="true"]) {
   box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-card);
 }
 
@@ -401,10 +411,21 @@ body {
   display: block;
 }
 
-.city-card__name {
-  font-size: 0.8rem;
-  font-weight: 600;
+.city-card__name { font-size: 0.8rem; font-weight: 600; }
+.city-card__report {
+  min-height: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-primary);
+  text-decoration: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
+.city-card__report span { font-size: 1rem; line-height: 1; }
 
 .quick-cities__grid--collapsed .city-card:nth-child(n + 11) {
   display: none;
