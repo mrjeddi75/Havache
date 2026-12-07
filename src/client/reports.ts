@@ -570,6 +570,12 @@ function render(daily: DailyData, city: string, year: number, source: string): v
     : "—";
   $("snowy-days").textContent = days.some((d) => d.snow !== null) ? `${fmt(summary.totals.snowyDays,0)} روز برفی` : "داده‌ای ثبت نشده";
   $("sunshine-total").textContent = days.some((d) => d.sunshine !== null) ? fmt(summary.totals.sunshineHours, 0) + " ساعت" : "—";
+  // حالت‌های هوشمند کارت‌ها: شدت گرما، یخبندان و نبودِ برف
+  const maxCard = $("card-max");
+  const maxVal = maxes.length ? Math.max(...maxes) : null;
+  maxCard.dataset.hot = maxVal === null ? "" : maxVal >= 35 ? "high" : maxVal >= 25 ? "mid" : "low";
+  $("card-min").dataset.freezing = mins.length && Math.min(...mins) < 0 ? "true" : "false";
+  $("card-snow").dataset.empty = summary.totals.snow <= 0 ? "true" : "false";
   renderNarrative(city, months, summary);
   renderHeatmap(days);
   drawCharts(months);
