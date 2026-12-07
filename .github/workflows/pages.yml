@@ -36,9 +36,13 @@ jobs:
           enablement: true
       - uses: actions/upload-pages-artifact@v5
         with:
+          # هر تلاش مجدد نام جداگانه دارد تا Artifactهای اجرای قبلی تداخل نکنند.
+          name: github-pages-${{ github.run_attempt }}
           path: dist
           # upload-pages-artifact@v4+ فایل‌های مخفی را حذف می‌کند؛
           # .nojekyll باید به Pages برسد تا Jekyll روی خروجی اجرا نشود
           include-hidden-files: true
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
