@@ -154,8 +154,21 @@ function drawCharts(months: MonthSummary[]): void {
     const y = v === null ? 150 : 150 - ((v - min) / Math.max(1, max - min)) * 112;
     return { x, y, v };
   });
-  const line = points.filter((p) => p.v !== null).map((p) => `${p.x},${p.y}`).join(" ");
-  $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه"><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/><polyline points="${line}" class="temp-line"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4" class="temp-dot"/><text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
+  const colorForTemp = (value: number): string => {
+    const ratio = Math.max(0, Math.min(1, (value - min) / Math.max(1, max - min)));
+    if (ratio < 0.5) {
+      const t = ratio * 2;
+      return `rgb(${Math.round(37 + 208 * t)}, ${Math.round(99 + 59 * t)}, ${Math.round(235 - 169 * t)})`;
+    }
+    const t = (ratio - 0.5) * 2;
+    return `rgb(245, ${Math.round(158 - 83 * t)}, ${Math.round(66 - 31 * t)})`;
+  };
+  const segments = points.slice(1).map((point, i) => {
+    const previous = points[i];
+    if (point.v === null || previous.v === null) return "";
+    return `<line x1="${previous.x}" y1="${previous.y}" x2="${point.x}" y2="${point.y}" stroke="${colorForTemp((point.v + previous.v) / 2)}" stroke-width="3.5" stroke-linecap="round"/>`;
+  }).join("");
+  $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه؛ آبی سرد و نارنجی و قرمز گرم"><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/>${segments}${points.map((p,i)=>`${p.v === null ? "" : `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${colorForTemp(p.v)}" stroke="var(--report-card)" stroke-width="2"/>`}<text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
   const maxRain = Math.max(1, ...months.map((m) => m.rain ?? 0));
   $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : m.rain ? fmt(m.rain,0) : "۰"}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
@@ -203,7 +216,9 @@ function init(): void {
     option.textContent = year.toLocaleString("fa-IR");
     yearSelect.append(option);
   }
-  citySelect.value = "تهران";
+  const params = new URLSearchParams(window.location.search);
+  const requestedCity = params.get("city");
+  citySelect.value = requestedCity && CITIES.some((city) => city.name === requestedCity) ? requestedCity : "تهران";
   yearSelect.value = String(nowYear);
   let savedTheme: string | null = null;
   try { savedTheme = localStorage.getItem("havache-theme"); } catch { /* storage is optional */ }
@@ -229,5 +244,6 @@ function init(): void {
       setStatus(error instanceof Error ? error.message : "خطای نامشخص در دریافت اطلاعات.", true);
     } finally { submit.disabled = false; }
   });
+  if (params.has("city")) form.requestSubmit();
 }
 init();
