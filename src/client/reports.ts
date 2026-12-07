@@ -292,14 +292,20 @@ function renderHeatmap(days: DayRecord[]): void {
     return `<span class="hm-cell${day.tmax === null ? " hm-cell--empty" : ""}" style="${background}" title="${parts.join(" — ")}"></span>`;
   }).join("");
   const monthLabels = MONTHS.map((label, monthIndex) => {
-    const cellIndex = cells.findIndex((day) => day !== null && day.month === monthIndex + 1);
-    if (cellIndex < 0) return "";
-    const left = (Math.floor(cellIndex / 7) / totalWeeks) * 100;
+    const firstCell = cells.findIndex((day) => day !== null && day.month === monthIndex + 1);
+    if (firstCell < 0) return "";
+    let lastCell = firstCell;
+    for (let i = firstCell; i < cells.length; i += 1) {
+      if (cells[i] !== null && cells[i]?.month === monthIndex + 1) lastCell = i;
+    }
+    // برچسب وسط گستره‌ی همان ماه می‌ایستد
+    const centerWeek = ((firstCell + lastCell) / 2 / 7);
+    const left = (centerWeek / totalWeeks) * 100;
     return `<span class="hm-month" style="left:${left}%">${label.slice(0,3)}</span>`;
   }).join("");
   const gridWidth = totalWeeks * 15 - 3;
   host.innerHTML = `<div class="heatmap-scroll" dir="ltr"><div class="hm-months" style="width:${gridWidth}px">${monthLabels}</div><div class="heatmap-grid">${cellsHtml}</div></div>
-    <div class="hm-legend"><span>${fmt(-10,0)}°</span><i class="hm-gradient"></i><span>${fmt(45,0)}°</span><span class="hm-legend-title">دمای بیشینه‌ی هر روز — روی هر خانه بایست تا جزئیات را ببینی</span></div>`;
+    <div class="hm-legend"><span>سرد</span><i class="hm-gradient"></i><span>گرم</span><span class="hm-legend-title">دمای بیشینه‌ی هر روز — روی هر خانه بایست تا جزئیات را ببینی</span></div>`;
 }
 
 function renderCumulative(days: DayRecord[]): void {
@@ -307,19 +313,30 @@ function renderCumulative(days: DayRecord[]): void {
   const host = $("cumulative-chart");
   if (!series.length) { host.innerHTML = ""; return; }
   const max = Math.max(1, series[series.length - 1].total);
-  const W = 680, H = 150, left = 34, right = 12, top = 20, bottom = 26;
+  const W = 680, H = 150, left = 34, right = 12, top = 22, bottom = 26;
   const x = (i: number): number => left + (series.length <= 1 ? 0 : (i / (series.length - 1)) * (W - left - right));
   const y = (value: number): number => H - bottom - (value / max) * (H - top - bottom);
   const points = series.map((p, i) => `${x(i).toFixed(1)},${y(p.total).toFixed(1)}`);
   const area = `M ${x(0).toFixed(1)},${(H - bottom).toFixed(1)} L ${points.join(" L ")} L ${x(series.length - 1).toFixed(1)},${(H - bottom).toFixed(1)} Z`;
-  const monthTicks = days.map((day, i) => ({ day, i })).filter(({ day, i }) => i === 0 || days[i - 1].month !== day.month);
+  // برچسب ماه‌ها وسط همان ماه می‌ایستد تا با نمودار میله‌ای ماهانه هم‌راستا باشد
+  const monthSpans = new Map<number, { first: number; last: number }>();
+  days.forEach((day, i) => {
+    const span = monthSpans.get(day.month);
+    if (span) span.last = i;
+    else monthSpans.set(day.month, { first: i, last: i });
+  });
+  const monthTicks = [...monthSpans.entries()].map(([month, span]) => {
+    const mid = (span.first + span.last) / 2;
+    return `<line x1="${x(span.first).toFixed(1)}" y1="${top}" x2="${x(span.first).toFixed(1)}" y2="${H - bottom}" class="chart-grid"/><text x="${x(mid).toFixed(1)}" y="${H - 8}" class="chart-month">${MONTHS[month - 1].slice(0,3)}</text>`;
+  }).join("");
   host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="نمودار بارش تجمعی در طول سال">
-    <text x="6" y="16" class="chart-unit">${fmt(max,0)} mm</text>
+    <text x="${left + 6}" y="14" class="chart-unit" text-anchor="middle">${fmt(max,0)}</text>
     <line x1="${left}" y1="${H - bottom}" x2="${W - right}" y2="${H - bottom}" class="chart-axis"/>
-    ${monthTicks.map(({ day, i }) => `<line x1="${x(i).toFixed(1)}" y1="${top}" x2="${x(i).toFixed(1)}" y2="${H - bottom}" class="chart-grid"/><text x="${x(i).toFixed(1)}" y="${H - 8}" class="chart-month">${MONTHS[day.month - 1].slice(0,3)}</text>`).join("")}
-    <path d="${area}" fill="#2563eb" opacity="0.14"/>
-    <polyline points="${points.join(" ")}" class="temp-line" stroke="#2563eb"/>
+    ${monthTicks}
+    <path d="${area}" class="cumulative-area"/>
+    <polyline points="${points.join(" ")}" class="cumulative-line"/>
   </svg>`;
+  $("cumulative-note").textContent = `مجموع بارش این سال ${fmt(max,0)} میلی‌متر است؛ هر پرش دقیقاً همان ماهی است که در نمودار میله‌ای بارش ماهانه می‌بینی.`;
 }
 
 function renderWeather(summary: YearSummary): void {

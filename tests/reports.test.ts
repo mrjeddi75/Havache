@@ -217,4 +217,18 @@ describe("cumulativeRain", () => {
     ]);
     expect(series.map((p) => p.total)).toEqual([5, 5, 7.5]);
   });
+
+  it("پایان منحنی تجمعی با جمع میله‌های نمودار ماهانه یکی است", () => {
+    const days = [
+      day("2025-03-25", { month: 1, precip: 12 }),
+      day("2025-04-01", { month: 2, precip: 0 }),
+      day("2025-04-10", { month: 1, precip: 3.5 }),
+      day("2025-05-01", { month: 2, precip: 7 }),
+      day("2025-05-02", { month: 2, precip: null }),
+      day("2025-06-01", { month: 3, precip: 0.2 }),
+    ];
+    const series = cumulativeRain(days);
+    const monthlyTotal = monthly(days).reduce((acc, m) => acc + (m.rain ?? 0), 0);
+    expect(series[series.length - 1].total).toBeCloseTo(monthlyTotal, 5);
+  });
 });
