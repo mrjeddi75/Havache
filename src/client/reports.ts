@@ -144,14 +144,23 @@ function persianMonthFromIso(date: string): number {
   return Number(parts.find((p) => p.type === "month")?.value);
 }
 function fmt(value: number | null, digits = 1): string { return value === null ? "—" : value.toFixed(digits).replace(".", "٫"); }
+const yearNumberFormat = new Intl.NumberFormat("fa-IR", { useGrouping: false });
 function drawCharts(months: MonthSummary[]): void {
   const tempValues = months.map((m) => m.mean);
   const valid = tempValues.filter((v): v is number => v !== null);
-  const min = valid.length ? Math.min(...valid) - 2 : 0;
-  const max = valid.length ? Math.max(...valid) + 2 : 10;
+  const dataMin = valid.length ? Math.min(...valid) : 0;
+  const dataMax = valid.length ? Math.max(...valid) : 10;
+  const range = Math.max(8, dataMax - dataMin);
+  const min = Math.floor((dataMin - range * 0.12) / 5) * 5;
+  const max = Math.ceil((dataMax + range * 0.12) / 5) * 5;
+  const chartTop = 34;
+  const chartBottom = 158;
+  const chartHeight = chartBottom - chartTop;
+  const chartLeft = 76;
+  const chartRight = 646;
   const points = tempValues.map((v, i) => {
-    const x = 28 + i * 54;
-    const y = v === null ? 150 : 150 - ((v - min) / Math.max(1, max - min)) * 112;
+    const x = chartLeft + i * ((chartRight - chartLeft) / 11);
+    const y = v === null ? chartBottom : chartBottom - ((v - min) / Math.max(1, max - min)) * chartHeight;
     return { x, y, v };
   });
   const line = points.filter((p) => p.v !== null).map((p) => `${p.x},${p.y}`).join(" ");
@@ -164,7 +173,18 @@ function drawCharts(months: MonthSummary[]): void {
     if (value <= 32) return "#f97316";
     return "#dc2626";
   };
-  $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه، آبی برای سرما و قرمز برای گرما"><defs><linearGradient id="temperature-gradient" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2563eb"/><stop offset="28%" stop-color="#0ea5e9"/><stop offset="50%" stop-color="#14b8a6"/><stop offset="70%" stop-color="#facc15"/><stop offset="85%" stop-color="#f97316"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/><polyline points="${line}" class="temp-line"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="temp-dot" style="fill:${temperatureColor(p.v)}"/><text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
+  const grid = Array.from({ length: 5 }, (_, i) => {
+    const value = min + ((max - min) / 4) * i;
+    const y = chartBottom - (i / 4) * chartHeight;
+    return `<line x1="${chartLeft}" y1="${y}" x2="${chartRight}" y2="${y}" class="chart-grid"/><text x="64" y="${y + 4}" class="chart-value">${yearNumberFormat.format(Math.round(value))}°</text>`;
+  }).join("");
+  $("temperature-chart").innerHTML = `<svg viewBox="0 0 680 210" role="img" aria-label="نمودار میانگین دمای ماهانه بر حسب درجه سانتی‌گراد، همراه با درجه‌بندی محور عمودی">
+    <defs><linearGradient id="temperature-gradient" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2563eb"/><stop offset="28%" stop-color="#0ea5e9"/><stop offset="50%" stop-color="#14b8a6"/><stop offset="70%" stop-color="#facc15"/><stop offset="85%" stop-color="#f97316"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs>
+    <text x="20" y="20" class="chart-unit">°C</text>
+    ${grid}
+    <polyline points="${line}" class="temp-line"/>
+    ${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="temp-dot" style="fill:${temperatureColor(p.v)}"/><text x="${p.x}" y="187" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}
+  </svg>`;
   const maxRain = Math.max(1, ...months.map((m) => m.rain ?? 0));
   $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : m.rain ? fmt(m.rain,0) : "۰"}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
@@ -176,7 +196,7 @@ function render(daily: DailyData, city: string, year: number, source: string): v
   const rain = sum(daily.precipitation_sum);
   const rainyDays = daily.precipitation_sum.some((v) => v !== null) ? daily.precipitation_sum.filter((v) => v !== null && v >= 1).length : null;
   $("report-title").textContent = `گزارش آب‌وهوای ${city}`;
-  $("report-subtitle").textContent = `سال ${year.toLocaleString("fa-IR")}`;
+  $("report-subtitle").textContent = `سال ${yearNumberFormat.format(year)}`;
   $("average-temp").textContent = fmt(average(means)) + "°";
   $("max-temp").textContent = (maxes.length ? fmt(Math.max(...maxes)) : "—") + "°";
   $("min-temp").textContent = (mins.length ? fmt(Math.min(...mins)) : "—") + "°";
@@ -209,7 +229,7 @@ function init(): void {
   for (let year = nowYear; year >= 1318; year--) {
     const option = document.createElement("option");
     option.value = String(year);
-    option.textContent = year.toLocaleString("fa-IR");
+    option.textContent = yearNumberFormat.format(year);
     yearSelect.append(option);
   }
   const params = new URLSearchParams(window.location.search);
