@@ -174,7 +174,6 @@ function drawCharts(months: MonthSummary[]): void {
     return "#dc2626";
   };
   const grid = Array.from({ length: 5 }, (_, i) => {
-    const value = min + ((max - min) / 4) * i;
     const y = chartBottom - (i / 4) * chartHeight;
     return `<line x1="${chartLeft}" y1="${y}" x2="${chartRight}" y2="${y}" class="chart-grid"/>`;
   }).join("");
