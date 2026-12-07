@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>گزارشات تاریخی | هواچه</title>
-  <meta name="description" content="گزارش ساده آب‌وهوای سال‌های گذشته شهرهای ایران">
+  <meta name="description" content="گزارش سالانه آب‌وهوای شهرهای ایران: دما، بارش، برف، باد، نور خورشید و رکوردهای هر سال">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./reports.css">
@@ -30,7 +30,7 @@
     <section class="reports-intro">
       <span class="eyebrow">آرشیو آب‌وهوا</span>
       <h1>گزارش آب‌وهوای سال‌های گذشته</h1>
-      <p>شهر را انتخاب کن و ببین در آن سال، دما و بارندگی چه وضعی داشته است.</p>
+      <p>شهر و سال را انتخاب کن و ببین در آن سال، دما، بارش، برف، باد و نور خورشید چه وضعی داشته‌اند.</p>
     </section>
     <form id="report-form" class="report-filters">
       <label>شهر یا مرکز استان
@@ -44,19 +44,52 @@
     <p id="report-status" class="report-status" role="status" aria-live="polite">برای شروع، شهر و سال را انتخاب کن.</p>
     <section id="report-results" hidden>
       <div class="report-heading"><div><h2 id="report-title"></h2><p id="report-subtitle"></p></div><span class="report-tag">گزارش سالانه</span></div>
+
       <div class="summary-grid">
         <article class="summary-card summary-card--main"><span>میانگین دمای سال</span><strong id="average-temp">—</strong><small>درجه سانتی‌گراد</small></article>
         <article class="summary-card"><span>بیشترین دما</span><strong id="max-temp">—</strong></article>
         <article class="summary-card"><span>کمترین دما</span><strong id="min-temp">—</strong></article>
         <article class="summary-card"><span>بارندگی سال</span><strong id="total-rain">—</strong></article>
         <article class="summary-card"><span>روزهای بارانی</span><strong id="rainy-days">—</strong></article>
+        <article class="summary-card"><span>بارش برف سال</span><strong id="total-snow">—</strong><small id="snowy-days"></small></article>
+        <article class="summary-card"><span>ساعات آفتابی</span><strong id="sunshine-total">—</strong><small>مجموع تابش آفتاب</small></article>
       </div>
+
+      <article class="report-panel plain-summary"><h3>خلاصه سال</h3><p id="plain-summary"></p></article>
+
+      <article class="report-panel"><h3>تقویم دمایی سال</h3><div id="heatmap" class="heatmap"></div></article>
+
       <div class="report-grid">
         <article class="report-panel"><h3>دمای میانگین در ماه‌های سال</h3><div id="temperature-chart" class="temperature-chart"></div><div class="chart-legend"><span><i class="legend-cold"></i> سرد</span><span><i class="legend-mild"></i> معتدل</span><span><i class="legend-hot"></i> گرم</span></div></article>
         <article class="report-panel"><h3>میزان بارندگی ماهانه</h3><div id="rain-chart" class="rain-chart"></div></article>
       </div>
-      <article class="report-panel plain-summary"><h3>خلاصه سال</h3><p id="plain-summary"></p></article>
-      <article class="report-panel table-panel"><h3>جزئیات ماهانه</h3><div class="table-scroll"><table><thead><tr><th>ماه</th><th>میانگین دما</th><th>بیشترین</th><th>کمترین</th><th>بارش (mm)</th><th>روز بارانی</th></tr></thead><tbody id="monthly-rows"></tbody></table></div></article>
+
+      <article class="report-panel"><h3>بارش تجمعی در طول سال</h3><div id="cumulative-chart" class="temperature-chart"></div></article>
+
+      <div class="report-grid">
+        <article class="report-panel"><h3>ترکیب هوای سال</h3><div id="weather-bar" class="weather-bar"></div><div id="weather-legend" class="weather-legend"></div></article>
+        <article class="report-panel"><h3>باد غالب و تندبادها</h3><div class="wind-wrap"><div id="wind-stats" class="wind-stats"></div><div id="wind-rose" class="wind-rose"></div></div></article>
+      </div>
+
+      <div class="report-grid">
+        <article class="report-panel"><h3>ساعات آفتابی ماهانه</h3><div id="sunshine-chart" class="rain-chart"></div><p id="sunshine-note" class="muted-note">ساعات روشنایی خورشید در هر ماه؛ تابستان‌های غبارآلود و ابری این نوار را کوتاه می‌کنند.</p></article>
+        <article class="report-panel"><h3>شاخص فرابنفش (UV)</h3><div id="uv-chart" class="rain-chart"></div><p id="uv-note" class="muted-note"></p></article>
+      </div>
+
+      <article class="report-panel"><h3>رکوردها و نکته‌های ویژه</h3><div id="record-cards" class="record-cards"></div></article>
+
+      <article class="report-panel table-panel">
+        <h3>جزئیات ماهانه</h3>
+        <p class="muted-note">برای دیدن نمودار روزانه، روی هر ماه بزن.</p>
+        <div class="table-scroll"><table><thead><tr><th>ماه</th><th>میانگین دما</th><th>بیشترین</th><th>کمترین</th><th>بارش (mm)</th><th>برف (mm)</th><th>روز بارانی</th></tr></thead><tbody id="monthly-rows"></tbody></table></div>
+      </article>
+
+      <article id="month-detail" class="report-panel month-detail" hidden>
+        <div class="month-detail-head"><h3 id="month-detail-title"></h3><button type="button" id="month-detail-close" class="ghost-btn">بستن</button></div>
+        <div id="month-detail-chips" class="chip-row"></div>
+        <div id="month-detail-chart" class="temperature-chart"></div>
+      </article>
+
       <p id="data-note" class="data-note"></p>
     </section>
     <footer class="reports-footer">منبع داده: <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Historical Weather</a> · آمار مربوط به مرکز شهر انتخاب‌شده است.</footer>
