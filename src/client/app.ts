@@ -652,9 +652,9 @@ function renderWeather(data: WeatherResponse): void {
 }
 
 function setActiveCityCard(city: string): void {
-  const cards = els.quickCities.querySelectorAll<HTMLButtonElement>(".city-card__select");
+  const cards = els.quickCities.querySelectorAll<HTMLButtonElement>(".city-card");
   cards.forEach((card) => {
-    card.setAttribute("aria-pressed", String(card.closest<HTMLElement>(".city-card")?.dataset.city === city));
+    card.setAttribute("aria-pressed", String(card.dataset.city === city));
   });
 }
 
@@ -710,22 +710,17 @@ function fetchWeatherByLocation(loc: GeocodeSuggestion, options?: FetchOptions):
 
 function renderQuickCities(): void {
   els.quickCities.innerHTML = "";
-  const currentYear = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric" }).format(new Date());
   for (const city of CITIES) {
-    const card = document.createElement("article");
-    card.className = "city-card";
-    card.dataset.city = city.name;
-    const reportUrl = `./reports.html?${new URLSearchParams({ city: city.name, year: currentYear }).toString()}`;
-    card.innerHTML = `
-      <button type="button" class="city-card__select" data-city="${city.name}" aria-pressed="${String(city.name === DEFAULT_CITY)}">
-        <span class="city-card__icon">${cityIconSvg(city.icon)}</span>
-        <span class="city-card__name">${city.name}</span>
-      </button>
-      <a class="city-card__report" href="${reportUrl}" aria-label="گزارش آب‌وهوای ${city.name} در سال ${currentYear}">
-        <span aria-hidden="true">▥</span> گزارشات
-      </a>
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "city-card";
+    button.dataset.city = city.name;
+    button.setAttribute("aria-pressed", String(city.name === DEFAULT_CITY));
+    button.innerHTML = `
+      <span class="city-card__icon">${cityIconSvg(city.icon)}</span>
+      <span class="city-card__name">${city.name}</span>
     `;
-    els.quickCities.appendChild(card);
+    els.quickCities.appendChild(button);
   }
 }
 
@@ -1004,7 +999,7 @@ els.heroShare.addEventListener("click", async () => {
 });
 
 els.quickCities.addEventListener("click", (event) => {
-  const target = (event.target as HTMLElement).closest<HTMLButtonElement>(".city-card__select");
+  const target = (event.target as HTMLElement).closest<HTMLButtonElement>(".city-card");
   if (!target?.dataset.city) return;
   els.input.value = target.dataset.city;
   fetchWeather(target.dataset.city);
