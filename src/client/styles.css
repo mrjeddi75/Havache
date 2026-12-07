@@ -586,6 +586,8 @@ body {
 /* ---------- Hero (current conditions) ---------- */
 
 .hero {
+  position: relative;
+  padding-bottom: 58px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -687,7 +689,32 @@ body {
   background: linear-gradient(135deg, #1d4a8a 0%, #2b5f9e 100%);
   color: #e8eef8;
 }
-:root[data-theme="dark"] .hero--sunny {
+:root[data-theme="dark"]
+.hero__reports-link {
+  position: absolute;
+  inset-inline-end: 16px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 999px;
+  background: rgba(255,255,255,.16);
+  color: #fff;
+  font-size: .82rem;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(8px);
+  transition: background .15s ease, transform .15s ease;
+}
+.hero__reports-link:hover { background: rgba(255,255,255,.28); transform: translateY(-1px); }
+.hero__reports-link:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.hero__reports-link svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.hero__reports-link[hidden] { display: none; }
+
+.hero--sunny {
   background: linear-gradient(135deg, #9a6a26 0%, #2b5a96 100%);
 }
 :root[data-theme="dark"] .hero--cloudy,
