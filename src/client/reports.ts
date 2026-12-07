@@ -176,7 +176,7 @@ function drawCharts(months: MonthSummary[]): void {
   const grid = Array.from({ length: 5 }, (_, i) => {
     const value = min + ((max - min) / 4) * i;
     const y = chartBottom - (i / 4) * chartHeight;
-    return `<line x1="${chartLeft}" y1="${y}" x2="${chartRight}" y2="${y}" class="chart-grid"/><text x="64" y="${y + 4}" class="chart-value">${yearNumberFormat.format(Math.round(value))}°</text>`;
+    return `<line x1="${chartLeft}" y1="${y}" x2="${chartRight}" y2="${y}" class="chart-grid"/><text x="66" y="${y + 4}" class="chart-value" text-anchor="end">${yearNumberFormat.format(Math.round(value))}°</text>`;
   }).join("");
   $("temperature-chart").innerHTML = `<svg viewBox="0 0 680 210" role="img" aria-label="نمودار میانگین دمای ماهانه بر حسب درجه سانتی‌گراد، همراه با درجه‌بندی محور عمودی">
     <defs><linearGradient id="temperature-gradient" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2563eb"/><stop offset="28%" stop-color="#0ea5e9"/><stop offset="50%" stop-color="#14b8a6"/><stop offset="70%" stop-color="#facc15"/><stop offset="85%" stop-color="#f97316"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs>
