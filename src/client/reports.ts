@@ -155,7 +155,16 @@ function drawCharts(months: MonthSummary[]): void {
     return { x, y, v };
   });
   const line = points.filter((p) => p.v !== null).map((p) => `${p.x},${p.y}`).join(" ");
-  $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه"><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/><polyline points="${line}" class="temp-line"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4" class="temp-dot"/><text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
+  const temperatureColor = (value: number | null): string => {
+    if (value === null) return "#94a3b8";
+    if (value <= 0) return "#2563eb";
+    if (value <= 10) return "#0ea5e9";
+    if (value <= 18) return "#14b8a6";
+    if (value <= 25) return "#f59e0b";
+    if (value <= 32) return "#f97316";
+    return "#dc2626";
+  };
+  $("temperature-chart").innerHTML = `<svg viewBox="0 0 640 190" role="img" aria-label="نمودار میانگین دمای ماهانه، آبی برای سرما و قرمز برای گرما"><defs><linearGradient id="temperature-gradient" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#2563eb"/><stop offset="28%" stop-color="#0ea5e9"/><stop offset="50%" stop-color="#14b8a6"/><stop offset="70%" stop-color="#facc15"/><stop offset="85%" stop-color="#f97316"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs><line x1="20" y1="150" x2="620" y2="150" class="chart-axis"/><polyline points="${line}" class="temp-line"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="temp-dot" style="fill:${temperatureColor(p.v)}"/><text x="${p.x}" y="178" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}</svg>`;
   const maxRain = Math.max(1, ...months.map((m) => m.rain ?? 0));
   $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : m.rain ? fmt(m.rain,0) : "۰"}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
@@ -203,8 +212,13 @@ function init(): void {
     option.textContent = year.toLocaleString("fa-IR");
     yearSelect.append(option);
   }
-  citySelect.value = "تهران";
-  yearSelect.value = String(nowYear);
+  const params = new URLSearchParams(window.location.search);
+  const requestedCity = params.get("city");
+  const requestedYear = params.get("year");
+  citySelect.value = requestedCity && CITIES.some((city) => city.name === requestedCity) ? requestedCity : "تهران";
+  yearSelect.value = requestedYear && Number(requestedYear) >= 1318 && Number(requestedYear) <= nowYear
+    ? requestedYear
+    : String(nowYear);
   let savedTheme: string | null = null;
   try { savedTheme = localStorage.getItem("havache-theme"); } catch { /* storage is optional */ }
   document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
@@ -229,5 +243,6 @@ function init(): void {
       setStatus(error instanceof Error ? error.message : "خطای نامشخص در دریافت اطلاعات.", true);
     } finally { submit.disabled = false; }
   });
+  if (requestedCity || requestedYear) form.requestSubmit();
 }
 init();
