@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "build:client": "esbuild src/client/app.ts --bundle --outfile=dist/app.js --format=esm --target=es2020 --minify",
-    "build": "node scripts/clean.mjs && npm run build:client && node scripts/copy-static.mjs",
+    "build:reports": "esbuild src/client/reports.ts --bundle --outfile=dist/reports.js --format=esm --target=es2020 --minify",
+    "build": "node scripts/clean.mjs && npm run build:client && npm run build:reports && node scripts/copy-static.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.client.json",
     "test": "vitest run",
@@ -17,10 +18,10 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
-    "happy-dom": "^21.0.4",
     "typescript": "^5.5.3",
-    "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2",
+    "typescript-eslint": "^8.74.0"
   },
   "engines": {
     "node": ">=18"

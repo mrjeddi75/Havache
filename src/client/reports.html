@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>گزارشات تاریخی | هواچه</title>
+  <meta name="description" content="گزارش ساده آب‌وهوای سال‌های گذشته شهرهای ایران">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./reports.css">
+</head>
+<body>
+  <main class="reports-page">
+    <header class="reports-header">
+      <a class="reports-brand" href="./" aria-label="بازگشت به هواچه">
+        <span class="reports-logo" aria-hidden="true">☀</span>
+        <span><strong>هواچه</strong><small>آب‌وهوای هر شهر، ساده و روشن</small></span>
+      </a>
+      <div class="reports-actions">
+        <a class="back-link" href="./">صفحه اصلی</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="تغییر پوسته">◐</button>
+      </div>
+    </header>
+    <section class="reports-intro">
+      <span class="eyebrow">آرشیو آب‌وهوا</span>
+      <h1>گزارش آب‌وهوای سال‌های گذشته</h1>
+      <p>شهر را انتخاب کن و ببین در آن سال، دما و بارندگی چه وضعی داشته است.</p>
+    </section>
+    <form id="report-form" class="report-filters">
+      <label>شهر یا مرکز استان
+        <select id="city-select" required></select>
+      </label>
+      <label>سال شمسی
+        <select id="year-select" required></select>
+      </label>
+      <button type="submit" class="search__button">نمایش گزارش</button>
+    </form>
+    <p id="report-status" class="report-status" role="status" aria-live="polite">برای شروع، شهر و سال را انتخاب کن.</p>
+    <section id="report-results" hidden>
+      <div class="report-heading"><div><h2 id="report-title"></h2><p id="report-subtitle"></p></div><span class="report-tag">گزارش سالانه</span></div>
+      <div class="summary-grid">
+        <article class="summary-card summary-card--main"><span>میانگین دمای سال</span><strong id="average-temp">—</strong><small>درجه سانتی‌گراد</small></article>
+        <article class="summary-card"><span>بیشترین دما</span><strong id="max-temp">—</strong></article>
+        <article class="summary-card"><span>کمترین دما</span><strong id="min-temp">—</strong></article>
+        <article class="summary-card"><span>بارندگی سال</span><strong id="total-rain">—</strong></article>
+        <article class="summary-card"><span>روزهای بارانی</span><strong id="rainy-days">—</strong></article>
+      </div>
+      <div class="report-grid">
+        <article class="report-panel"><h3>دمای میانگین در ماه‌های سال</h3><div id="temperature-chart" class="temperature-chart"></div></article>
+        <article class="report-panel"><h3>میزان بارندگی ماهانه</h3><div id="rain-chart" class="rain-chart"></div></article>
+      </div>
+      <article class="report-panel plain-summary"><h3>خلاصه سال</h3><p id="plain-summary"></p></article>
+      <article class="report-panel table-panel"><h3>جزئیات ماهانه</h3><div class="table-scroll"><table><thead><tr><th>ماه</th><th>میانگین دما</th><th>بیشترین</th><th>کمترین</th><th>بارش (mm)</th><th>روز بارانی</th></tr></thead><tbody id="monthly-rows"></tbody></table></div></article>
+      <p id="data-note" class="data-note"></p>
+    </section>
+    <footer class="reports-footer">منبع داده: <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Historical Weather</a> · آمار مربوط به مرکز شهر انتخاب‌شده است.</footer>
+  </main>
+  <script type="module" src="./reports.js"></script>
+</body>
+</html>
