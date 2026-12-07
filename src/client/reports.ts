@@ -91,9 +91,10 @@ function mergeAndFilter(daily: DailyData, start: string, end: string): DailyData
 }
 async function loadForYear(city: string, year: number): Promise<{ daily: DailyData; source: "cache" | "recent" | "older" }> {
   const range = yearRange(year);
+  const visibleEnd = range.end > todayIso() ? todayIso() : range.end;
   const cache = readCache();
-  if (cache && Date.now() - cache.fetchedAt < 24 * 60 * 60 * 1000 && cache.city === city && range.start >= cache.start && range.end <= cache.end) {
-    return { daily: mergeAndFilter(cache.daily, range.start, range.end), source: "cache" };
+  if (cache && Date.now() - cache.fetchedAt < 24 * 60 * 60 * 1000 && cache.city === city && range.start >= cache.start && visibleEnd <= cache.end) {
+    return { daily: mergeAndFilter(cache.daily, range.start, visibleEnd), source: "cache" };
   }
   const recentStart = subtractYears(todayIso(), 5);
   if (range.start >= recentStart) {
