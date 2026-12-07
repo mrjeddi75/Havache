@@ -1,4 +1,6 @@
 import { CITIES } from "../shared/cities.js";
+import { toFaDigits } from "./faDigits.js";
+import { todayInZone } from "./time.js";
 
 type DailyData = {
   time: string[];
@@ -42,7 +44,7 @@ function yearRange(year: number): { start: string; end: string } {
   const end = new Date(Date.parse(yearStart(year + 1) + "T00:00:00Z") - 86400000);
   return { start: start < "1940-01-01" ? "1940-01-01" : start, end: iso(end) };
 }
-function todayIso(): string { return iso(new Date()); }
+function todayIso(): string { return todayInZone("Asia/Tehran"); }
 function subtractYears(date: string, years: number): string {
   const d = new Date(date + "T00:00:00Z");
   d.setUTCFullYear(d.getUTCFullYear() - years);
@@ -72,7 +74,7 @@ async function fetchDaily(cityName: string, start: string, end: string): Promise
   url.searchParams.set("timezone", "Asia/Tehran");
   url.searchParams.set("temperature_unit", "celsius");
   url.searchParams.set("precipitation_unit", "mm");
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error("دریافت اطلاعات با خطا روبه‌رو شد. کمی بعد دوباره تلاش کنید.");
   const data = await response.json() as ArchiveResponse;
   if (data.error || !data.daily?.time?.length) throw new Error(data.reason || "برای این بازه اطلاعاتی پیدا نشد.");
@@ -143,7 +145,8 @@ function persianMonthFromIso(date: string): number {
   const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { month: "numeric", timeZone: "UTC" }).formatToParts(new Date(date + "T12:00:00Z"));
   return Number(parts.find((p) => p.type === "month")?.value);
 }
-function fmt(value: number | null, digits = 1): string { return value === null ? "—" : value.toFixed(digits).replace(".", "٫"); }
+/** ارقام فارسی با جداکننده‌ی اعشار فارسی — هماهنگ با بقیه‌ی رابط */
+function fmt(value: number | null, digits = 1): string { return value === null ? "—" : toFaDigits(value.toFixed(digits)); }
 const yearNumberFormat = new Intl.NumberFormat("fa-IR", { useGrouping: false });
 function drawCharts(months: MonthSummary[]): void {
   const tempValues = months.map((m) => m.mean);
@@ -185,7 +188,7 @@ function drawCharts(months: MonthSummary[]): void {
     ${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="temp-dot" style="fill:${temperatureColor(p.v)}"/><text x="${p.x}" y="187" class="chart-month">${MONTHS[i].slice(0,3)}</text>`).join("")}
   </svg>`;
   const maxRain = Math.max(1, ...months.map((m) => m.rain ?? 0));
-  $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : m.rain ? fmt(m.rain,0) : "۰"}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
+  $("rain-chart").innerHTML = months.map((m) => `<div class="rain-col" title="${m.label}: ${fmt(m.rain)} میلی‌متر"><span class="rain-value">${m.rain === null ? "—" : fmt(m.rain,0)}</span><div class="rain-bar" style="height:${m.rain === null ? 0 : Math.max(2,m.rain/maxRain*100)}%"></div><span class="rain-month">${m.label.slice(0,3)}</span></div>`).join("");
 }
 function render(daily: DailyData, city: string, year: number, source: string): void {
   const months = summarize(daily);
@@ -225,7 +228,7 @@ function init(): void {
     option.textContent = city.name + " — " + city.province;
     citySelect.append(option);
   });
-  for (let year = nowYear; year >= 1318; year--) {
+  for (let year = nowYear; year >= 1319; year--) {
     const option = document.createElement("option");
     option.value = String(year);
     option.textContent = yearNumberFormat.format(year);
@@ -235,12 +238,13 @@ function init(): void {
   const requestedCity = params.get("city");
   const requestedYear = params.get("year");
   citySelect.value = requestedCity && CITIES.some((city) => city.name === requestedCity) ? requestedCity : "تهران";
-  yearSelect.value = requestedYear && Number(requestedYear) >= 1318 && Number(requestedYear) <= nowYear
+  yearSelect.value = requestedYear && Number(requestedYear) >= 1319 && Number(requestedYear) <= nowYear
     ? requestedYear
     : String(nowYear);
   let savedTheme: string | null = null;
   try { savedTheme = localStorage.getItem("havache-theme"); } catch { /* storage is optional */ }
-  document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+  const prefersDark = typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = savedTheme === "dark" || (savedTheme !== "light" && prefersDark) ? "dark" : "light";
   themeButton.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
