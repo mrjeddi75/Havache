@@ -3,7 +3,8 @@
 .reports-header,.reports-brand,.reports-actions,.report-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .reports-brand{justify-content:flex-start;text-decoration:none;color:var(--color-text)}
 .reports-brand span:last-child{display:flex;flex-direction:column;line-height:1.35}.reports-brand small{font-size:.75rem;color:var(--report-muted)}
-.reports-logo{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--cat-sunny-bg);color:var(--color-accent);font-size:25px}
+.reports-logo{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;background:transparent}
+.reports-logo svg{display:block;width:100%;height:100%}
 .back-link{color:var(--color-primary);text-decoration:none;font-weight:600}.reports-actions .theme-toggle{font-size:20px}
 .reports-intro{padding:24px 26px;border-radius:22px;background:linear-gradient(120deg,var(--color-surface),var(--cat-rain-bg));box-shadow:var(--shadow-card)}
 .eyebrow{color:var(--color-primary);font-size:.82rem;font-weight:700}.reports-intro h1{font-size:clamp(1.35rem,4vw,2rem);margin:8px 0}.reports-intro p{color:var(--report-muted);margin:0}
