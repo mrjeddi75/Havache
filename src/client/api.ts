@@ -359,7 +359,8 @@ export function buildCurrent(raw: OpenMeteoForecastResponse): CurrentWeather {
     windDirection: c.wind_direction_10m,
     pressure: c.pressure_msl,
     // Current UV is an instantaneous value; daily.uv_index_max belongs to the whole day.
-    uvIndex: c.uv_index ?? 0,
+    // اگر current.uv_index نیامد، به مقدار روزانه برمی‌گردیم تا صفرِ همیشگی نشان داده نشود
+    uvIndex: c.uv_index ?? raw.daily.uv_index_max[0] ?? 0,
     visibility: c.visibility ?? currentVisibility(raw),
     time: c.time,
   };
