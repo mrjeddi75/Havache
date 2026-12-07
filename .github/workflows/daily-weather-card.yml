@@ -1,0 +1,35 @@
+name: Daily weather card
+
+on:
+  schedule:
+    - cron: "30 4 * * *" # 08:00 به وقت تهران (UTC+3:30)
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "شهر (اختیاری — پیش‌فرض از متغیر WEATHER_CITY)"
+        required: false
+        default: ""
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    env:
+      # کلیدها را در Settings → Secrets and variables → Actions اضافه کنید
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
+      WEATHER_CITY: ${{ inputs.city || vars.WEATHER_CITY || 'تهران' }}
+      # برای تلگرام: https://api.telegram.org/bot
+      BOT_API_BASE: ${{ vars.BOT_API_BASE || 'https://tapi.bale.ai/bot' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Send daily weather card
+        if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' }}
+        run: node scripts/send-daily-weather.mjs
+      - name: Skipped notice (secrets not configured)
+        if: ${{ env.BOT_TOKEN == '' || env.CHAT_ID == '' }}
+        run: echo "::notice::BOT_TOKEN/CHAT_ID تنظیم نشده‌اند — کارت صبحگاهی فعلاً ارسال نمی‌شود."

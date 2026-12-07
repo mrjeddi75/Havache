@@ -22,6 +22,7 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 ## Deploy
 
 **GitHub Pages** (works at `username.github.io/repo-name/` — all paths are relative):
+
 1. Push this repo to GitHub (branch `main`).
 2. Repo → Settings → Pages → Source: **GitHub Actions**.
 3. Every push runs `.github/workflows/pages.yml`, which builds and publishes `dist/`.
@@ -29,6 +30,28 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 **Cloudflare Pages**: connect the repo, build command `npm run build`, output directory `dist`.
 
 **Any other static host**: upload the contents of `dist/`.
+
+## Daily weather card (Bale bot)
+
+`.github/workflows/daily-weather-card.yml` sends a branded morning weather card
+(1080×1080 PNG, Persian digits, Vazirmatn) to a Bale (بله) channel every day at
+08:00 Tehran time (04:30 UTC), using `scripts/send-daily-weather.mjs`
+(Open-Meteo forecast + geocoding, SVG→PNG via `@resvg/resvg-js`).
+
+Setup (Settings → Secrets and variables → Actions):
+
+| Name           | Type     | Meaning                                                                                 |
+| -------------- | -------- | --------------------------------------------------------------------------------------- |
+| `BOT_TOKEN`    | Secret   | Bale bot token from @Bot_Father — never commit it                                       |
+| `CHAT_ID`      | Secret   | Channel chat id, numeric or `@channelusername`                                          |
+| `WEATHER_CITY` | Variable | City name, any language (default: `تهران`)                                              |
+| `BOT_API_BASE` | Variable | API base (default `https://tapi.bale.ai/bot`; Telegram: `https://api.telegram.org/bot`) |
+
+If `BOT_TOKEN` / `CHAT_ID` are missing the run skips politely (no red CI).
+Test immediately with **Actions → Daily weather card → Run workflow** (an
+optional `city` input overrides the variable for that run). Locally:
+`DRY_RUN=1 BOT_TOKEN=x CHAT_ID=1 WEATHER_CITY=tehran node scripts/send-daily-weather.mjs`
+writes `dist/daily-weather-card.png` without contacting the bot.
 
 ## Features
 
@@ -52,13 +75,13 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 
 ## How data and caching work
 
-| What | Source | Cached (localStorage) |
-|---|---|---|
-| Forecast, air quality | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | 10 min |
-| 10-year climate average | `archive-api.open-meteo.com` | 24 h |
-| City autocomplete | `geocoding-api.open-meteo.com` | 10 min |
-| 31-city heatmap (one batched request) | `api.open-meteo.com` | 10 min |
-| Historical reports (recent 5-year window per city) | `archive-api.open-meteo.com` | 24 h |
+| What                                               | Source                                                 | Cached (localStorage) |
+| -------------------------------------------------- | ------------------------------------------------------ | --------------------- |
+| Forecast, air quality                              | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | 10 min                |
+| 10-year climate average                            | `archive-api.open-meteo.com`                           | 24 h                  |
+| City autocomplete                                  | `geocoding-api.open-meteo.com`                         | 10 min                |
+| 31-city heatmap (one batched request)              | `api.open-meteo.com`                                   | 10 min                |
+| Historical reports (recent 5-year window per city) | `archive-api.open-meteo.com`                           | 24 h                  |
 
 The 31 provincial capitals have built-in coordinates (`src/shared/cities.ts`), so picking one needs no geocoding.
 Expired cache entries are pruned on startup. If storage is unavailable the site still works, just without caching.
