@@ -625,6 +625,15 @@ function buildShareData(data: WeatherResponse) {
 function renderWeather(data: WeatherResponse): void {
   currentWeather = data;
   currentLocation = locationFromResponse(data);
+  const reportsLink = document.getElementById("hero-reports") as HTMLAnchorElement | null;
+  const reportCity = CITIES.find((city) => city.name === data.location.name);
+  if (reportsLink) {
+    reportsLink.hidden = !reportCity;
+    if (reportCity) {
+      reportsLink.href = `./reports.html?city=${encodeURIComponent(reportCity.name)}`;
+      reportsLink.setAttribute("aria-label", `نمایش گزارش آب‌وهوای سال جاری ${reportCity.name}`);
+    }
+  }
   updateFavoriteButton();
   renderCanDo(data);
   renderEnergyNeed(data.daily);
