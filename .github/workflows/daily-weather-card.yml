@@ -3,12 +3,17 @@ name: Daily weather card
 on:
   schedule:
     - cron: "30 4 * * *" # 08:00 به وقت تهران (UTC+3:30)
+    - cron: "0 6 * * *" # 09:30 تهران — اسلات جبرانی اگر اولی اجرا نشد
   workflow_dispatch:
     inputs:
       city:
         description: "شهر (اختیاری — پیش‌فرض از متغیر WEATHER_CITY)"
         required: false
         default: ""
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   send:
@@ -27,9 +32,25 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Skip if an earlier scheduled run already sent today
+        id: dedup
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SINCE="$(date -u +%Y-%m-%dT00:00:00Z)"
+          COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-weather-card.yml/runs" \
+            -f event=schedule -f "created=>=${SINCE}" -f per_page=30 \
+            --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
+          if [ "${COUNT:-0}" -gt 0 ]; then
+            echo "earlier=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::اجرای زمان‌بندی‌شده‌ی دیگری امروز کارت را فرستاده یا در حال ارسال است — از ارسال دوم صرف‌نظر شد."
+          else
+            echo "earlier=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Send daily weather card
-        if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' }}
+        if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' && steps.dedup.outputs.earlier != 'true' }}
         run: node scripts/send-daily-weather.mjs
       - name: Skipped notice (secrets not configured)
-        if: ${{ env.BOT_TOKEN == '' || env.CHAT_ID == '' }}
+        if: ${{ (env.BOT_TOKEN == '' || env.CHAT_ID == '') && steps.dedup.outputs.earlier != 'true' }}
         run: echo "::notice::BOT_TOKEN/CHAT_ID تنظیم نشده‌اند — کارت صبحگاهی فعلاً ارسال نمی‌شود."

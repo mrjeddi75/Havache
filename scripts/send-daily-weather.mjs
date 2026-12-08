@@ -101,9 +101,9 @@ function iconSvg(kind, cx, cy, scale) {
 /** کارت مربعی ۱۰۸۰×۱۰۸۰ با هویت بصری هواچه */
 export function buildCardSvg(data) {
   const chip = (x, label, value, w = 220) => `
-    <rect x="${x}" y="758" width="${w}" height="112" rx="22" fill="rgba(255,255,255,0.12)"/>
-    <text x="${x + w / 2}" y="800" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.75)" text-anchor="middle">${label}</text>
-    <text x="${x + w / 2}" y="846" font-family="Vazirmatn" font-size="34" font-weight="600" fill="#ffffff" text-anchor="middle">${value}</text>`;
+    <rect x="${x}" y="704" width="${w}" height="100" rx="22" fill="rgba(255,255,255,0.12)"/>
+    <text x="${x + w / 2}" y="742" font-family="Vazirmatn" font-size="23" fill="rgba(255,255,255,0.75)" text-anchor="middle">${label}</text>
+    <text x="${x + w / 2}" y="784" font-family="Vazirmatn" font-size="31" font-weight="600" fill="#ffffff" text-anchor="middle">${value}</text>`;
   const tempText = `${fa(data.temp, data.temp !== null && Math.abs(data.temp) < 10 && data.temp % 1 !== 0 ? 1 : 0)}°`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs>
@@ -124,39 +124,53 @@ export function buildCardSvg(data) {
   <text x="540" y="152" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.8)" text-anchor="middle">گزارش صبحگاهی آب‌وهوا</text>
   <rect x="330" y="186" width="420" height="58" rx="29" fill="rgba(255,255,255,0.14)"/>
   <text x="540" y="225" font-family="Vazirmatn" font-size="28" fill="#ffffff" text-anchor="middle">${data.dateLabel}</text>
-  <text x="540" y="330" font-family="Vazirmatn" font-size="76" font-weight="800" fill="#ffffff" text-anchor="middle">${data.city}</text>
-  <text x="540" y="386" font-family="Vazirmatn" font-size="27" fill="rgba(255,255,255,0.72)" text-anchor="middle">${data.region}</text>
-  ${iconSvg(data.kind, 540, 480, 1.12)}
-  <text x="540" y="692" font-family="Vazirmatn" font-size="120" font-weight="800" fill="#ffffff" text-anchor="middle">${tempText}</text>
-  <text x="540" y="740" font-family="Vazirmatn" font-size="36" fill="rgba(255,255,255,0.88)" text-anchor="middle">${data.conditionLabel}</text>
+  <text x="540" y="316" font-family="Vazirmatn" font-size="76" font-weight="800" fill="#ffffff" text-anchor="middle">${data.city}</text>
+  <text x="540" y="370" font-family="Vazirmatn" font-size="27" fill="rgba(255,255,255,0.72)" text-anchor="middle">${data.region}</text>
+  ${iconSvg(data.kind, 540, 452, 1.0)}
+  <text x="540" y="642" font-family="Vazirmatn" font-size="112" font-weight="800" fill="#ffffff" text-anchor="middle">${tempText}</text>
+  <text x="540" y="688" font-family="Vazirmatn" font-size="34" fill="rgba(255,255,255,0.88)" text-anchor="middle">${data.conditionLabel}</text>
   ${chip(60, "بیشینه / کمینه", `${fa(data.tmax)}° / ${fa(data.tmin)}°`)}
   ${chip(300, "احتمال بارش", `${fa(data.rainProb)}٪`)}
   ${chip(540, "باد", `${fa(data.wind)} km/h`)}
   ${chip(780, "UV", fa(data.uv))}
-  <text x="540" y="922" font-family="Vazirmatn" font-size="27" fill="rgba(255,255,255,0.85)" text-anchor="middle">طلوع ${data.sunrise}  ·  غروب ${data.sunset}  ·  احساس دما ${fa(data.feelsLike)}°</text>
-  <text x="540" y="972" font-family="Vazirmatn" font-size="26" fill="rgba(255,255,255,0.8)" text-anchor="middle">${data.tip}</text>
-  <text x="540" y="1038" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.55)" text-anchor="middle">داده از Open-Meteo  ·  mrjeddi75.github.io/Havache</text>
+  ${(data.evening ?? [])
+    .map(
+      (seg, i) => `
+    <rect x="${46 + i * 250}" y="812" width="238" height="88" rx="20" fill="rgba(255,255,255,0.09)"/>
+    <text x="${165 + i * 250}" y="848" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.72)" text-anchor="middle">${seg.label}</text>
+    <text x="${165 + i * 250}" y="884" font-family="Vazirmatn" font-size="25" font-weight="600" fill="#ffffff" text-anchor="middle">${fa(seg.temp)}° · بارش ${fa(seg.rain)}٪</text>`,
+    )
+    .join("")}
+  <text x="540" y="936" font-family="Vazirmatn" font-size="26" fill="rgba(255,255,255,0.85)" text-anchor="middle">طلوع ${data.sunrise}  ·  غروب ${data.sunset}  ·  احساس دما ${fa(data.feelsLike)}°</text>
+  <text x="540" y="976" font-family="Vazirmatn" font-size="25" fill="rgba(255,255,255,0.8)" text-anchor="middle">${data.tip}</text>
+  <text x="540" y="1036" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.55)" text-anchor="middle">mrjeddi75.github.io/Havache</text>
 </svg>`;
 }
 
-/** متن همراه کارت (HTML ساده‌ی بله/تلگرام) */
+/** متن همراه کارت (متن ساده‌ی بدون تگ — سازگار با بله) */
 export function buildCaption(data) {
   const lines = [
-    `🌤 <b>گزارش صبحگاهی هواچه</b>`,
+    `🌤 گزارش صبحگاهی هواچه`,
     `📍 ${data.city} — ${data.dateLabel}`,
     ``,
-    `هم‌اکنون: <b>${fa(data.temp)}°</b> (${data.conditionLabel})`,
+    `هم‌اکنون: ${fa(data.temp)}° (${data.conditionLabel})`,
     `بیشینه/کمینه: ${fa(data.tmax)}° / ${fa(data.tmin)}° · احساس دما: ${fa(data.feelsLike)}°`,
     `باد: ${fa(data.wind)} کیلومتر/ساعت · احتمال بارش: ${fa(data.rainProb)}٪ · UV: ${fa(data.uv)}`,
     `طلوع ${data.sunrise} · غروب ${data.sunset}`,
   ];
+  if (data.evening?.length) {
+    lines.push(
+      "",
+      `تا شب: ${data.evening.map((s) => `${s.label} تا ${fa(s.temp)}° (بارش ${fa(s.rain)}٪)`).join(" · ")}`,
+    );
+  }
   if (data.tomorrow) {
     lines.push(
       "",
       `فردا: ${data.tomorrow.conditionLabel}، ${fa(data.tomorrow.tmax)}°/${fa(data.tomorrow.tmin)}°، احتمال بارش ${fa(data.tomorrow.rainProb)}٪`,
     );
   }
-  lines.push("", `💡 ${data.tip}`, `داده از Open-Meteo`);
+  lines.push("", `💡 ${data.tip}`);
   return lines.join("\n");
 }
 
@@ -222,6 +236,66 @@ export function pickDaily(raw, index) {
   };
 }
 
+/** برچسب تاریخ فارسی با چیدمان قطعی: «یکشنبه ۱۴ آذر ۱۴۰۵» */
+export function formatDateLabel(date = new Date()) {
+  const opts = { timeZone: "Asia/Tehran" };
+  const weekday = date.toLocaleDateString("fa-IR", {
+    ...opts,
+    weekday: "long",
+  });
+  const day = date.toLocaleDateString("fa-IR", { ...opts, day: "numeric" });
+  const month = date.toLocaleDateString("fa-IR", { ...opts, month: "long" });
+  const year = date.toLocaleDateString("fa-IR", { ...opts, year: "numeric" });
+  return `${weekday} ${day} ${month} ${year}`;
+}
+
+const DAY_WINDOWS = [
+  { label: "صبح", from: 6, to: 12 },
+  { label: "بعدازظهر", from: 12, to: 18 },
+  { label: "عصر", from: 18, to: 21 },
+  { label: "شب", from: 21, to: 24 },
+];
+
+/**
+ * چشم‌انداز «تا شب» از روی داده‌ی ساعتی: بازه‌های باقی‌مانده‌ی امروز
+ * + بیشینه/کمینه و بیشینه‌ی بارش/بادِ ساعات باقی‌مانده (دقیق‌تر از مقدار روزانه).
+ */
+export function pickRestOfDay(raw, nowHour, todayStr) {
+  const h = raw?.hourly;
+  if (!h?.time?.length || !h.temperature_2m?.length) return null;
+  const remaining = [];
+  for (let i = 0; i < h.time.length; i++) {
+    const t = String(h.time[i]);
+    if (!t.startsWith(todayStr)) continue;
+    const hour = Number(t.slice(11, 13));
+    if (hour < nowHour) continue;
+    remaining.push(i);
+  }
+  if (!remaining.length) return null;
+  const temps = h.temperature_2m;
+  const rains = h.precipitation_probability ?? [];
+  const winds = h.wind_speed_10m ?? [];
+  const segments = DAY_WINDOWS.map((w) => {
+    const idxs = remaining.filter((i) => {
+      const hour = Number(String(h.time[i]).slice(11, 13));
+      return hour >= w.from && hour < w.to;
+    });
+    if (!idxs.length) return null;
+    return {
+      label: w.label,
+      temp: Math.round(Math.max(...idxs.map((i) => temps[i]))),
+      rain: Math.round(Math.max(...idxs.map((i) => rains[i] ?? 0))),
+    };
+  }).filter(Boolean);
+  return {
+    tmax: Math.round(Math.max(...remaining.map((i) => temps[i]))),
+    tmin: Math.round(Math.min(...remaining.map((i) => temps[i]))),
+    rainProb: Math.round(Math.max(...remaining.map((i) => rains[i] ?? 0))),
+    wind: Math.round(Math.max(...remaining.map((i) => winds[i] ?? 0))),
+    segments,
+  };
+}
+
 export function assembleData(
   city,
   region,
@@ -229,6 +303,7 @@ export function assembleData(
   current,
   today,
   tomorrow,
+  rest = null,
 ) {
   const info = weatherInfo(current.code ?? today.code);
   const data = {
@@ -239,15 +314,16 @@ export function assembleData(
     feelsLike: current.feelsLike,
     conditionLabel: info.label,
     kind: info.kind,
-    tmax: today.tmax,
-    tmin: today.tmin,
-    rainProb: today.rainProb,
-    wind: today.wind,
+    tmax: rest?.tmax ?? today.tmax,
+    tmin: rest?.tmin ?? today.tmin,
+    rainProb: rest?.rainProb ?? today.rainProb,
+    wind: rest?.wind ?? today.wind,
     uv: today.uv,
     sunrise: toFaDigits(today.sunrise || "—"),
     sunset: toFaDigits(today.sunset || "—"),
   };
   data.tip = tipFor(data);
+  if (rest?.segments?.length) data.evening = rest.segments;
   if (tomorrow) {
     const tInfo = weatherInfo(tomorrow.code);
     data.tomorrow = { ...tomorrow, conditionLabel: tInfo.label };
@@ -280,6 +356,7 @@ async function main() {
     current: "temperature_2m,apparent_temperature,weather_code",
     daily:
       "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset",
+    hourly: "temperature_2m,precipitation_probability,wind_speed_10m",
     wind_speed_unit: "kmh",
   });
   const forecast = await fetchJson(
@@ -292,13 +369,19 @@ async function main() {
     feelsLike: forecast.current?.apparent_temperature ?? null,
     code: forecast.current?.weather_code ?? today.code,
   };
-  const dateLabel = new Intl.DateTimeFormat("fa-IR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
+  const now = new Date();
+  const dateLabel = formatDateLabel(now);
+  const todayStr = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",
-  }).format(new Date());
+  }).format(now);
+  const nowHour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Tehran",
+      hour: "2-digit",
+      hour12: false,
+    }).format(now),
+  );
+  const rest = pickRestOfDay(forecast, nowHour, todayStr);
   const regionParts = [place.admin1, place.country].filter(Boolean).join("، ");
   const data = assembleData(
     place.name || city,
@@ -307,6 +390,7 @@ async function main() {
     current,
     today,
     tomorrow,
+    rest,
   );
   const png = await renderPng(buildCardSvg(data));
   const caption = buildCaption(data);
@@ -324,7 +408,6 @@ async function main() {
   const form = new FormData();
   form.set("chat_id", chatId);
   form.set("caption", caption);
-  form.set("parse_mode", "HTML");
   form.set(
     "photo",
     new Blob([png], { type: "image/png" }),
@@ -344,7 +427,6 @@ async function main() {
       body: JSON.stringify({
         chat_id: chatId,
         text: caption,
-        parse_mode: "HTML",
       }),
       signal: AbortSignal.timeout(25000),
     });

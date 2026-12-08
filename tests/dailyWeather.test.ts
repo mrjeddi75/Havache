@@ -3,7 +3,9 @@ import {
   assembleData,
   buildCaption,
   buildCardSvg,
+  formatDateLabel,
   pickDaily,
+  pickRestOfDay,
   tipFor,
   toFaDigits,
   weatherInfo,
@@ -112,10 +114,71 @@ describe("buildCardSvg و buildCaption", () => {
     expect(svg).toContain("Vazirmatn");
   });
 
-  it("کپشن شامل شهر، دما و نکته است", () => {
+  it("کپشن شامل شهر، دما و نکته است و نه تگ خام و نه نام Open-Meteo", () => {
     const caption = buildCaption(data);
     expect(caption).toContain("اصفهان");
     expect(caption).toContain("۸°");
-    expect(caption).toContain("Open-Meteo");
+    expect(caption).not.toContain("<b>");
+    expect(caption).not.toContain("Open-Meteo");
+    expect(caption).toContain("💡");
+  });
+});
+
+describe("pickRestOfDay — چشم‌انداز تا شب", () => {
+  const raw = {
+    hourly: {
+      time: [
+        "2026-12-07T06:00",
+        "2026-12-07T09:00",
+        "2026-12-07T13:00",
+        "2026-12-07T19:00",
+        "2026-12-07T22:00",
+        "2026-12-08T09:00",
+      ],
+      temperature_2m: [5, 9, 13, 8, 4, 10],
+      precipitation_probability: [10, 20, 60, 40, 5, 0],
+      wind_speed_10m: [8, 12, 20, 15, 6, 9],
+    },
+  };
+
+  it("فقط ساعات باقی‌مانده‌ی امروز را در بازه‌ها می‌گیرد", () => {
+    const rest = pickRestOfDay(raw, 8, "2026-12-07")!;
+    // ساعت ۶ گذشته؛ صبح فقط ساعت ۹ می‌ماند
+    expect(rest.segments.map((s: { label: string }) => s.label)).toEqual([
+      "صبح",
+      "بعدازظهر",
+      "عصر",
+      "شب",
+    ]);
+    expect(rest.segments[0].temp).toBe(9);
+    expect(rest.tmax).toBe(13);
+    expect(rest.tmin).toBe(4);
+    expect(rest.rainProb).toBe(60);
+    expect(rest.wind).toBe(20);
+  });
+
+  it("بازه‌های گذشته حذف و ساعات فردا نادیده گرفته می‌شوند", () => {
+    const rest = pickRestOfDay(raw, 19, "2026-12-07")!;
+    expect(rest.segments.map((s: { label: string }) => s.label)).toEqual([
+      "عصر",
+      "شب",
+    ]);
+    expect(rest.tmax).toBe(8);
+    expect(rest.tmin).toBe(4);
+  });
+
+  it("بدون داده‌ی ساعتی null می‌دهد", () => {
+    expect(pickRestOfDay({ daily: {} }, 8, "2026-12-07")).toBeNull();
+    expect(pickRestOfDay(raw, 23, "2026-12-07")).toBeNull();
+  });
+});
+
+describe("formatDateLabel", () => {
+  it("تاریخ فارسی با چیدمان ثابت می‌سازد", () => {
+    const label = formatDateLabel(new Date("2026-12-07T12:00:00Z"));
+    expect(label).toMatch(/^\S+ \S+ \S+ \S+$/);
+    expect(label).toContain("آذر");
+    expect(label).toContain("۱۴۰۵");
+    expect(label).not.toContain("،");
   });
 });
