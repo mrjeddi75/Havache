@@ -1,0 +1,30 @@
+name: Bot updates
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      # برای تلگرام: https://api.telegram.org/bot
+      BOT_API_BASE: ${{ vars.BOT_API_BASE || 'https://tapi.bale.ai/bot' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Poll bot updates and reply
+        if: ${{ env.BOT_TOKEN != '' }}
+        run: node scripts/bot-updates.mjs
+      - name: Skipped notice (secrets not configured)
+        if: ${{ env.BOT_TOKEN == '' }}
+        run: echo "::notice::BOT_TOKEN تنظیم نشده؛ ربات پیام‌ها را نمی‌خواند."

@@ -55,6 +55,17 @@ optional `city` input overrides the variable for that run). Locally:
 `DRY_RUN=1 BOT_TOKEN=x CHAT_ID=1 WEATHER_CITY=tehran node scripts/send-daily-weather.mjs`
 writes `dist/daily-weather-card.png` without contacting the bot.
 
+### Interactive bot (city name in chat)
+
+The **Bot updates** workflow (`.github/workflows/bot-updates.yml`) polls the
+bot's inbox every 5 minutes with `scripts/bot-updates.mjs`: any chat that sends
+a city name receives that city's weather card back in the same chat, and
+`/start` (or anything unrecognized) gets a short help message. Replies can lag
+a few minutes — that is the cost of needing no always-on server. For real-time
+replies, put a webhook in front of the same logic (e.g. a Cloudflare Worker
+that renders with `@resvg/resvg-wasm` and calls `sendPhoto`); polling
+automatically goes quiet once a webhook is set.
+
 ## Features
 
 - Current conditions with an animated icon, mascot, plain-language tip, day length, 7-day rain/snow outlook
