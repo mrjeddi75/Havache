@@ -36,7 +36,9 @@ npm test           # تست‌های واحد (زمان، ارقام، انرژ�
 `.github/workflows/daily-weather-card.yml` sends a branded morning weather card
 (1080×1080 PNG, Persian digits, Vazirmatn) to a Bale (بله) channel every day at
 08:00 Tehran time (04:30 UTC), using `scripts/send-daily-weather.mjs`
-(Open-Meteo forecast + geocoding, SVG→PNG via `@resvg/resvg-js`).
+(Open-Meteo forecast + geocoding, SVG→PNG via `@resvg/resvg-js`). A second
+09:30 Tehran slot acts as a backup: it sends only if the 08:00 run never
+completed successfully that day (GitHub's scheduler can drop or delay runs).
 
 Setup (Settings → Secrets and variables → Actions):
 
