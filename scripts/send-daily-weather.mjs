@@ -331,17 +331,7 @@ export function assembleData(
   return data;
 }
 
-async function main() {
-  const token = process.env.BOT_TOKEN;
-  const chatId = process.env.CHAT_ID;
-  const city = process.env.WEATHER_CITY || "تهران";
-  const apiBase = process.env.BOT_API_BASE || "https://tapi.bale.ai/bot";
-  const dryRun = process.env.DRY_RUN === "1";
-  if (!dryRun && (!token || !chatId)) {
-    console.log("BOT_TOKEN یا CHAT_ID تنظیم نشده است؛ بدون ارسال خارج شدم.");
-    return;
-  }
-
+export async function buildWeatherCard(city) {
   const geo = await fetchJson(
     `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=fa&format=json`,
   );
@@ -394,17 +384,11 @@ async function main() {
   );
   const png = await renderPng(buildCardSvg(data));
   const caption = buildCaption(data);
+  return { data, png, caption };
+}
 
-  if (dryRun) {
-    const out = join(ROOT, "dist", "daily-weather-card.png");
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, png);
-    console.log(
-      `حالت آزمایشی: کارت در ${out} ذخیره شد (${png.length} بایت). ارسال انجام نشد.`,
-    );
-    return;
-  }
-
+/** کارت را به یک چت می‌فرستد (عکس، با fallback به پیام متنی) */
+export async function sendCardToChat(token, apiBase, chatId, png, caption) {
   const form = new FormData();
   form.set("chat_id", chatId);
   form.set("caption", caption);
@@ -437,8 +421,32 @@ async function main() {
       );
     }
     console.log("کارت تصویری ارسال نشد؛ پیام متنی جایگزین ارسال شد.");
+    return "text";
+  }
+  return "photo";
+}
+
+async function main() {
+  const token = process.env.BOT_TOKEN;
+  const chatId = process.env.CHAT_ID;
+  const city = process.env.WEATHER_CITY || "تهران";
+  const apiBase = process.env.BOT_API_BASE || "https://tapi.bale.ai/bot";
+  const dryRun = process.env.DRY_RUN === "1";
+  if (!dryRun && (!token || !chatId)) {
+    console.log("BOT_TOKEN یا CHAT_ID تنظیم نشده است؛ بدون ارسال خارج شدم.");
     return;
   }
+  const { data, png, caption } = await buildWeatherCard(city);
+  if (dryRun) {
+    const out = join(ROOT, "dist", "daily-weather-card.png");
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, png);
+    console.log(
+      `حالت آزمایشی: کارت در ${out} ذخیره شد (${png.length} بایت). ارسال انجام نشد.`,
+    );
+    return;
+  }
+  await sendCardToChat(token, apiBase, chatId, png, caption);
   console.log(`کارت آب‌و هوای ${data.city} با موفقیت ارسال شد.`);
 }
 
