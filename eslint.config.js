@@ -15,5 +15,21 @@ export default tseslint.config(
   {
     files: ["scripts/**/*.mjs"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Cloudflare Worker — Web API globals (بدون Node)
+    files: ["workers/**/*.js"],
+    languageOptions: {
+      globals: {
+        caches: "readonly",
+        console: "readonly",
+        fetch: "readonly",
+        AbortSignal: "readonly",
+        Response: "readonly",
+        Request: "readonly",
+        URL: "readonly",
+        WebAssembly: "readonly",
+      },
+    },
   }
 );

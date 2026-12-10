@@ -61,10 +61,28 @@ The **Bot updates** workflow (`.github/workflows/bot-updates.yml`) polls the
 bot's inbox every 5 minutes with `scripts/bot-updates.mjs`: any chat that sends
 a city name receives that city's weather card back in the same chat, and
 `/start` (or anything unrecognized) gets a short help message. Replies can lag
-a few minutes — that is the cost of needing no always-on server. For real-time
-replies, put a webhook in front of the same logic (e.g. a Cloudflare Worker
-that renders with `@resvg/resvg-wasm` and calls `sendPhoto`); polling
-automatically goes quiet once a webhook is set.
+a few minutes — that is the cost of needing no always-on server. GitHub's
+scheduler heavily throttles frequent crons, so lag can stretch to hours; for
+real-time replies use the webhook worker below. Polling automatically goes
+quiet once a webhook is set.
+
+### Real-time webhook bot (Cloudflare Worker)
+
+`workers/bot-webhook/` is a Cloudflare Worker that answers city names in ~3
+seconds: it renders the same card (`scripts/weather-core.mjs`, shared with the
+daily sender) with `@resvg/resvg-wasm` and replies via `sendPhoto`. It needs a
+free Cloudflare account:
+
+1. Cloudflare dashboard → **Workers & Pages → Create → Connect to Git** →
+   pick this repo → root directory `workers/bot-webhook` → deploy
+   (or locally: `cd workers/bot-webhook && npm install && npx wrangler deploy`).
+2. Worker → **Settings → Variables and Secrets** → add secret `BOT_TOKEN`
+   (the Bale bot token).
+3. Open `https://havache-bot.<your-subdomain>.workers.dev/activate` once —
+   it registers the Bale webhook (`/deactivate` removes it).
+
+The worker answers `/start` with help text and any short text with that city's
+weather card. `GET /` is a health check.
 
 ## Features
 
