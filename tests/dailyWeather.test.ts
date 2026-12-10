@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assembleData,
   buildCaption,
+  deg,
   buildCardSvg,
   formatDateLabel,
   pickDaily,
@@ -112,6 +113,19 @@ describe("buildCardSvg و buildCaption", () => {
     expect(svg).toContain("اصفهان");
     expect(svg).toContain("شنبه ۱۵ آذر ۱۴۰۴");
     expect(svg).toContain("Vazirmatn");
+  });
+
+  it("deg نشان درجه را در ایزوله‌ی LTR کنار عدد نگه می‌دارد", () => {
+    expect(deg(8)).toBe("\u2066۸°\u2069");
+    expect(deg(7.4)).toBe("\u2066۷°\u2069");
+    expect(deg(null)).toBe("—");
+  });
+
+  it("کارت فقط برای عدد اصلی نشان درجه دارد و احساس دما را حذف کرده است", () => {
+    const svg = buildCardSvg(data);
+    expect(svg).toContain("\u2066۸°\u2069");
+    expect(svg).not.toContain("احساس دما");
+    expect(svg).not.toContain("۸° ·");
   });
 
   it("کپشن شامل شهر، دما و نکته است و نه تگ خام و نه نام Open-Meteo", () => {
