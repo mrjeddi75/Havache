@@ -2,6 +2,9 @@
   "name": "havache-bot-worker",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "npx wrangler deploy --dry-run --outdir=dist"
+  },
   "dependencies": {
     "@resvg/resvg-wasm": "2.6.2"
   },
