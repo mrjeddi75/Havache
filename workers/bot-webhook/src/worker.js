@@ -10,6 +10,7 @@
  * منطق کارت از scripts/weather-core.mjs (مشترک با ارسال روزانه) می‌آید.
  */
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import wasmModule from "@resvg/resvg-wasm/index_bg.wasm";
 import {
   classifyText,
   fetchWeatherData,
@@ -17,8 +18,6 @@ import {
   HELP_TEXT,
 } from "weather-core";
 
-const WASM_URL =
-  "https://cdn.jsdelivr.net/npm/@resvg/resvg-wasm@2.6.2/index_bg.wasm";
 const FONT_URLS = [
   "https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-Regular.ttf",
   "https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-Bold.ttf",
@@ -38,10 +37,10 @@ async function cachedArrayBuffer(url) {
 }
 
 let renderReady = null;
-/** رندر SVG به PNG با resvg-wasm و فونت وزیرمتن */
+/** رندر SVG به PNG با resvg-wasm (بسته‌بندی‌شده در Worker) و فونت وزیرمتن */
 async function renderSvg(svg) {
   renderReady ??= (async () => {
-    await initWasm(await cachedArrayBuffer(WASM_URL));
+    await initWasm(wasmModule);
     return Promise.all(FONT_URLS.map(cachedArrayBuffer));
   })();
   const fontBuffers = await renderReady;
@@ -85,17 +84,38 @@ async function handleUpdate(update, env) {
     });
     return;
   }
+  const short = (e) => String(e?.message ?? e).slice(0, 140);
+  const reply = (text) =>
+    baleCall(env.BOT_TOKEN, apiBase, "sendMessage", { chat_id: chatId, text });
+
+  let data, caption, svg;
   try {
-    const { data, caption, svg } = await fetchWeatherData(action.city);
-    const png = await renderSvg(svg);
+    ({ data, caption, svg } = await fetchWeatherData(action.city));
+  } catch (error) {
+    console.error("fetch:", String(error));
+    if (short(error).includes("پیدا نشد")) {
+      await reply(
+        `نتوانستم «${action.city}» را پیدا کنم؛ نام شهر را دوباره بنویس. 🙏`,
+      );
+    } else {
+      await reply(`دریافت اطلاعات «${action.city}» نشد: ${short(error)}`);
+    }
+    return;
+  }
+  let png;
+  try {
+    png = await renderSvg(svg);
+  } catch (error) {
+    console.error("render:", String(error));
+    await reply(`ساخت تصویر کارت نشد: ${short(error)}`);
+    return;
+  }
+  try {
     await sendCardToChat(env.BOT_TOKEN, apiBase, chatId, png, caption);
     console.log(`کارت ${data.city} برای چت ${chatId} ارسال شد.`);
   } catch (error) {
-    console.error(String(error));
-    await baleCall(env.BOT_TOKEN, apiBase, "sendMessage", {
-      chat_id: chatId,
-      text: `نتوانستم «${action.city}» را پیدا کنم؛ نام شهر را دوباره بنویس. 🙏`,
-    });
+    console.error("send:", String(error));
+    await reply(`ارسال کارت نشد: ${short(error)}`);
   }
 }
 
