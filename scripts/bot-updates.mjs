@@ -7,23 +7,11 @@
  */
 import { pathToFileURL } from "node:url";
 import { buildWeatherCard, sendCardToChat } from "./send-daily-weather.mjs";
+import { classifyText, HELP_TEXT } from "./weather-core.mjs";
 
-const HELP_TEXT = `سلام! من هواچه‌ام 🌤
-نام هر شهری را بنویس تا کارت آب‌و هوایش را همین‌جا برایت بفرستم.
+export { classifyText };
 
-مثال: تبریز
-می‌توانی چند شهر پشت سر هم بپرسی.
-
-⏳ پاسخ‌ها ممکن است چند دقیقه طول بکشند.`;
-
-/** نوع پیام کاربر را مشخص می‌کند */
-export function classifyText(text) {
-  const t = String(text ?? "").trim();
-  if (!t) return { kind: "ignore" };
-  if (t.startsWith("/")) return { kind: "help" };
-  if (t.length > 60) return { kind: "help" };
-  return { kind: "city", city: t };
-}
+const HELP = `${HELP_TEXT}\n\n⏳ پاسخ‌ها ممکن است چند دقیقه طول بکشند.`;
 
 async function baleCall(token, apiBase, method, body) {
   const response = await fetch(`${apiBase}${token}/${method}`, {
@@ -46,7 +34,7 @@ export async function processUpdate(update, token, apiBase) {
   if (action.kind === "help") {
     await baleCall(token, apiBase, "sendMessage", {
       chat_id: chatId,
-      text: HELP_TEXT,
+      text: HELP,
     });
     return;
   }

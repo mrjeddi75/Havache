@@ -1,0 +1,147 @@
+/**
+ * ربات تعاملی هواچه روی Cloudflare Workers — پاسخ فوری با کارت آب‌وهوا.
+ *
+ * مسیرها:
+ *   GET  /activate    → فعال‌سازی وب‌هوک بله (setWebhook با توکن موجود در env)
+ *   GET  /deactivate  → برداشتن وب‌هوک
+ *   POST /            → دریافت آپدیت‌های بله و پاسخ با کارت شهر / پیام راهنما
+ *
+ * تنظیم: Secret «BOT_TOKEN» را در Worker اضافه کنید و یک‌بار /activate را باز کنید.
+ * منطق کارت از scripts/weather-core.mjs (مشترک با ارسال روزانه) می‌آید.
+ */
+import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
+import {
+  classifyText,
+  fetchWeatherData,
+  sendCardToChat,
+  HELP_TEXT,
+} from "../../scripts/weather-core.mjs";
+
+const WASM_URL =
+  "https://cdn.jsdelivr.net/npm/@resvg/resvg-wasm@2.6.2/index_bg.wasm";
+const FONT_URLS = [
+  "https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-Regular.ttf",
+  "https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-Bold.ttf",
+];
+
+/** دریافت دارایی با کش (wasm و فونت‌ها فقط یک‌بار از CDN می‌آیند) */
+async function cachedArrayBuffer(url) {
+  const cache = caches.default;
+  const hit = await cache.match(url);
+  if (hit) return hit.arrayBuffer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`دریافت ${url} ناموفق بود (${res.status})`);
+  const saved = res.clone();
+  const buf = await res.arrayBuffer();
+  await cache.put(url, saved);
+  return buf;
+}
+
+let renderReady = null;
+/** رندر SVG به PNG با resvg-wasm و فونت وزیرمتن */
+async function renderSvg(svg) {
+  renderReady ??= (async () => {
+    await initWasm(await cachedArrayBuffer(WASM_URL));
+    return Promise.all(FONT_URLS.map(cachedArrayBuffer));
+  })();
+  const fontBuffers = await renderReady;
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: "width", value: 1080 },
+    font: {
+      fontBuffers,
+      loadSystemFonts: false,
+      defaultFontFamily: "Vazirmatn",
+    },
+  });
+  return resvg.render().asPng();
+}
+
+async function baleCall(token, apiBase, method, body) {
+  const response = await fetch(`${apiBase}${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  });
+  return {
+    ok: response.ok,
+    result: await response.json().catch(() => ({})),
+  };
+}
+
+/** به یک آپدیت بله پاسخ می‌دهد (کارت شهر یا راهنما) */
+async function handleUpdate(update, env) {
+  const msg = update.message ?? update.edited_message;
+  const chatId = msg?.chat?.id;
+  const text = msg?.text;
+  if (chatId == null || !text) return;
+  const apiBase = env.BOT_API_BASE || "https://tapi.bale.ai/bot";
+  const action = classifyText(text);
+  if (action.kind === "ignore") return;
+  if (action.kind === "help") {
+    await baleCall(env.BOT_TOKEN, apiBase, "sendMessage", {
+      chat_id: chatId,
+      text: HELP_TEXT,
+    });
+    return;
+  }
+  try {
+    const { data, caption, svg } = await fetchWeatherData(action.city);
+    const png = await renderSvg(svg);
+    await sendCardToChat(env.BOT_TOKEN, apiBase, chatId, png, caption);
+    console.log(`کارت ${data.city} برای چت ${chatId} ارسال شد.`);
+  } catch (error) {
+    console.error(String(error));
+    await baleCall(env.BOT_TOKEN, apiBase, "sendMessage", {
+      chat_id: chatId,
+      text: `نتوانستم «${action.city}» را پیدا کنم؛ نام شهر را دوباره بنویس. 🙏`,
+    });
+  }
+}
+
+function text(s) {
+  return new Response(s, {
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const apiBase = env.BOT_API_BASE || "https://tapi.bale.ai/bot";
+
+    if (request.method === "GET" && url.pathname === "/activate") {
+      if (!env.BOT_TOKEN) {
+        return text("ابتدا Secret بنام BOT_TOKEN را به Worker اضافه کنید.");
+      }
+      const res = await baleCall(env.BOT_TOKEN, apiBase, "setWebhook", {
+        url: `${url.origin}/`,
+        drop_pending_updates: true,
+      });
+      return text(
+        res.ok
+          ? "وب‌هوک فعال شد ✅ حالا در چت ربات نام شهر را بنویس."
+          : `خطا در فعال‌سازی: ${JSON.stringify(res.result).slice(0, 300)}`,
+      );
+    }
+
+    if (request.method === "GET" && url.pathname === "/deactivate") {
+      const res = await baleCall(env.BOT_TOKEN, apiBase, "deleteWebhook", {});
+      return text(res.ok ? "وب‌هوک برداشته شد." : "خطا در برداشتن وب‌هوک.");
+    }
+
+    if (request.method === "GET") return text("هواچه زنده است 🌤");
+
+    if (request.method === "POST") {
+      const update = await request.json().catch(() => null);
+      if (update) {
+        ctx.waitUntil(
+          handleUpdate(update, env).catch((e) => console.error(String(e))),
+        );
+      }
+      return new Response("ok");
+    }
+
+    return new Response("not found", { status: 404 });
+  },
+};
