@@ -1,0 +1,55 @@
+name: Bale webhook
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "چه کاری انجام شود؟"
+        type: choice
+        options:
+          - status
+          - activate
+          - deactivate
+        default: status
+
+permissions:
+  contents: read
+
+jobs:
+  webhook:
+    runs-on: ubuntu-latest
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      # برای تلگرام: https://api.telegram.org/bot
+      BOT_API_BASE: ${{ vars.BOT_API_BASE || 'https://tapi.bale.ai/bot' }}
+      WORKER_URL: "https://havache.mrjeddi75.workers.dev/"
+    steps:
+      - name: Run webhook action
+        if: ${{ env.BOT_TOKEN != '' }}
+        run: |
+          ACTION="${{ inputs.action }}"
+          case "$ACTION" in
+            activate)
+              curl -fsS -X POST "${BOT_API_BASE}${BOT_TOKEN}/setWebhook" \
+                -H 'Content-Type: application/json' \
+                -d "{\"url\":\"${WORKER_URL}\",\"drop_pending_updates\":true}" | tee out.json
+              ;;
+            deactivate)
+              curl -fsS -X POST "${BOT_API_BASE}${BOT_TOKEN}/deleteWebhook" \
+                -H 'Content-Type: application/json' \
+                -d '{}' | tee out.json
+              ;;
+            *)
+              curl -fsS "${BOT_API_BASE}${BOT_TOKEN}/getWebhookInfo" | tee out.json
+              ;;
+          esac
+          {
+            echo ""
+            echo "### نتیجه‌ی \`$ACTION\`"
+            echo '```json'
+            cat out.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Skipped notice (secrets not configured)
+        if: ${{ env.BOT_TOKEN == '' }}
+        run: echo "::notice::BOT_TOKEN تنظیم نشده؛ کاری انجام نشد."
