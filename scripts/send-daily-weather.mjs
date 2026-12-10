@@ -18,6 +18,11 @@ export {
   tipFor,
   buildCardSvg,
   buildCaption,
+  buildForecastCardSvg,
+  buildForecastCaption,
+  buildAlertCardSvg,
+  buildAlertCaption,
+  computeAlerts,
   pickDaily,
   formatDateLabel,
   pickRestOfDay,
@@ -53,7 +58,8 @@ export function findFonts() {
   throw new Error("فونت وزیرمتن پیدا نشد؛ ابتدا npm install را اجرا کن.");
 }
 
-function renderPng(svg) {
+/** رندر SVG به PNG با resvg و فونت وزیرمتن */
+export function renderPng(svg) {
   return import("@resvg/resvg-js").then(({ Resvg }) => {
     const resvg = new Resvg(svg, {
       fitTo: { mode: "width", value: 1080 },
