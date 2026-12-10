@@ -38,15 +38,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set +e
           SINCE="$(date -u +%Y-%m-%dT00:00:00Z)"
-          COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-weather-card.yml/runs" \
-            -f event=schedule -f "created=>=${SINCE}" -f per_page=30 \
-            --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
-          if [ "${COUNT:-0}" -gt 0 ]; then
+          WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-weather-card.yml" --jq .id 2>/dev/null)
+          COUNT=0
+          if [ -n "$WF_ID" ]; then
+            COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs" \
+              -f event=schedule -f "created=>=${SINCE}" -f per_page=30 \
+              --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length" 2>/dev/null)
+          fi
+          set -e
+          case "$COUNT" in
+            ''|*[!0-9]*) COUNT=0 ;;
+          esac
+          if [ "$COUNT" -gt 0 ]; then
             echo "earlier=true" >> "$GITHUB_OUTPUT"
             echo "::notice::اجرای زمان‌بندی‌شده‌ی دیگری امروز کارت را فرستاده یا در حال ارسال است — از ارسال دوم صرف‌نظر شد."
           else
             echo "earlier=false" >> "$GITHUB_OUTPUT"
+            if [ -z "$WF_ID" ]; then
+              echo "::warning::بررسی اجرای قبلی ممکن نشد؛ کارت ارسال می‌شود (خطر کمِ ارسال دوباره)."
+            fi
           fi
       - name: Send daily weather card
         if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' && steps.dedup.outputs.earlier != 'true' }}
