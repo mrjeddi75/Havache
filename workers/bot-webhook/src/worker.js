@@ -23,17 +23,17 @@ const FONT_URLS = [
   "https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/fonts/ttf/Vazirmatn-Bold.ttf",
 ];
 
-/** دریافت دارایی با کش (wasm و فونت‌ها فقط یک‌بار از CDN می‌آیند) */
-async function cachedArrayBuffer(url) {
+/** دریافت فونت با کش (فونت‌ها فقط یک‌بار از CDN می‌آیند) — Uint8Array چون resvg-wasm بافر خام را نمی‌پذیرد */
+async function cachedFontBytes(url) {
   const cache = caches.default;
   const hit = await cache.match(url);
-  if (hit) return hit.arrayBuffer();
+  if (hit) return new Uint8Array(await hit.arrayBuffer());
   const res = await fetch(url);
   if (!res.ok) throw new Error(`دریافت ${url} ناموفق بود (${res.status})`);
   const saved = res.clone();
-  const buf = await res.arrayBuffer();
+  const bytes = new Uint8Array(await res.arrayBuffer());
   await cache.put(url, saved);
-  return buf;
+  return bytes;
 }
 
 let renderReady = null;
@@ -41,7 +41,12 @@ let renderReady = null;
 async function renderSvg(svg) {
   renderReady ??= (async () => {
     await initWasm(wasmModule);
-    return Promise.all(FONT_URLS.map(cachedArrayBuffer));
+    const fonts = await Promise.all(
+      FONT_URLS.map((url) => cachedFontBytes(url).catch(() => null)),
+    );
+    const bufs = fonts.filter(Boolean);
+    if (!bufs.length) throw new Error("فونت وزیرمتن دریافت نشد");
+    return bufs;
   })();
   const fontBuffers = await renderReady;
   const resvg = new Resvg(svg, {
@@ -84,7 +89,13 @@ async function handleUpdate(update, env) {
     });
     return;
   }
-  const short = (e) => String(e?.message ?? e).slice(0, 140);
+  const short = (e) => {
+    if (e instanceof Error) return String(e.message || e).slice(0, 140);
+    if (e instanceof ArrayBuffer) return `ArrayBuffer(${e.byteLength} بایت)`;
+    if (ArrayBuffer.isView(e))
+      return `${e.constructor?.name || "view"}(${e.byteLength})`;
+    return String(e).slice(0, 140);
+  };
   const reply = (text) =>
     baleCall(env.BOT_TOKEN, apiBase, "sendMessage", { chat_id: chatId, text });
 
