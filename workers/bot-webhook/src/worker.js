@@ -9,13 +9,13 @@
  * تنظیم: Secret «BOT_TOKEN» را در Worker اضافه کنید و یک‌بار /activate را باز کنید.
  * منطق کارت از scripts/weather-core.mjs (مشترک با ارسال روزانه) می‌آید.
  */
-import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import {
   classifyText,
   fetchWeatherData,
   sendCardToChat,
   HELP_TEXT,
-} from "../../scripts/weather-core.mjs";
+} from "weather-core";
 
 const WASM_URL =
   "https://cdn.jsdelivr.net/npm/@resvg/resvg-wasm@2.6.2/index_bg.wasm";
