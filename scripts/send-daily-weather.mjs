@@ -13,6 +13,7 @@ const ROOT = join(HERE, "..");
 export {
   toFaDigits,
   fa,
+  deg,
   weatherInfo,
   tipFor,
   buildCardSvg,

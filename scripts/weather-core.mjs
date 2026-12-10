@@ -17,6 +17,16 @@ export function fa(value, digits = 0) {
   return toFaDigits(Number(value).toFixed(digits));
 }
 
+// نشان درجه در متن راست‌چین کنار عدد می‌پرد؛ ایزوله‌ی LTR نگهش می‌دارد (۷° نه °۷)
+const LRI = "\u2066";
+const PDI = "\u2069";
+
+export function deg(value, digits = 0) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value)))
+    return fa(value);
+  return `${LRI}${fa(value, digits)}°${PDI}`;
+}
+
 const WEATHER = [
   { max: 0, label: "صاف", kind: "sunny" },
   { max: 2, label: "کمی ابری", kind: "sunny" },
@@ -91,7 +101,7 @@ export function buildCardSvg(data) {
     <rect x="${x}" y="704" width="${w}" height="100" rx="22" fill="rgba(255,255,255,0.12)"/>
     <text x="${x + w / 2}" y="742" font-family="Vazirmatn" font-size="23" fill="rgba(255,255,255,0.75)" text-anchor="middle">${label}</text>
     <text x="${x + w / 2}" y="784" font-family="Vazirmatn" font-size="31" font-weight="600" fill="#ffffff" text-anchor="middle">${value}</text>`;
-  const tempText = `${fa(data.temp, data.temp !== null && Math.abs(data.temp) < 10 && data.temp % 1 !== 0 ? 1 : 0)}°`;
+  const tempText = deg(data.temp);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -116,7 +126,7 @@ export function buildCardSvg(data) {
   ${iconSvg(data.kind, 540, 452, 1.0)}
   <text x="540" y="642" font-family="Vazirmatn" font-size="112" font-weight="800" fill="#ffffff" text-anchor="middle">${tempText}</text>
   <text x="540" y="688" font-family="Vazirmatn" font-size="34" fill="rgba(255,255,255,0.88)" text-anchor="middle">${data.conditionLabel}</text>
-  ${chip(60, "بیشینه / کمینه", `${fa(data.tmax)}° / ${fa(data.tmin)}°`)}
+  ${chip(60, "بیشینه / کمینه", `${fa(data.tmax)} / ${fa(data.tmin)}`)}
   ${chip(300, "احتمال بارش", `${fa(data.rainProb)}٪`)}
   ${chip(540, "باد", `${fa(data.wind)} km/h`)}
   ${chip(780, "UV", fa(data.uv))}
@@ -125,10 +135,10 @@ export function buildCardSvg(data) {
       (seg, i) => `
     <rect x="${46 + i * 250}" y="812" width="238" height="88" rx="20" fill="rgba(255,255,255,0.09)"/>
     <text x="${165 + i * 250}" y="848" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.72)" text-anchor="middle">${seg.label}</text>
-    <text x="${165 + i * 250}" y="884" font-family="Vazirmatn" font-size="25" font-weight="600" fill="#ffffff" text-anchor="middle">${fa(seg.temp)}° · بارش ${fa(seg.rain)}٪</text>`,
+    <text x="${165 + i * 250}" y="884" font-family="Vazirmatn" font-size="25" font-weight="600" fill="#ffffff" text-anchor="middle">${fa(seg.temp)} · بارش ${fa(seg.rain)}٪</text>`,
     )
     .join("")}
-  <text x="540" y="936" font-family="Vazirmatn" font-size="26" fill="rgba(255,255,255,0.85)" text-anchor="middle">طلوع ${data.sunrise}  ·  غروب ${data.sunset}  ·  احساس دما ${fa(data.feelsLike)}°</text>
+  <text x="540" y="936" font-family="Vazirmatn" font-size="26" fill="rgba(255,255,255,0.85)" text-anchor="middle">طلوع ${data.sunrise}  ·  غروب ${data.sunset}</text>
   <text x="540" y="976" font-family="Vazirmatn" font-size="25" fill="rgba(255,255,255,0.8)" text-anchor="middle">${data.tip}</text>
   <text x="540" y="1036" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.55)" text-anchor="middle">mrjeddi75.github.io/Havache</text>
 </svg>`;
@@ -140,21 +150,21 @@ export function buildCaption(data) {
     `🌤 گزارش صبحگاهی هواچه`,
     `📍 ${data.city} — ${data.dateLabel}`,
     ``,
-    `هم‌اکنون: ${fa(data.temp)}° (${data.conditionLabel})`,
-    `بیشینه/کمینه: ${fa(data.tmax)}° / ${fa(data.tmin)}° · احساس دما: ${fa(data.feelsLike)}°`,
+    `هم‌اکنون: ${deg(data.temp)} (${data.conditionLabel})`,
+    `بیشینه/کمینه: ${deg(data.tmax)} / ${deg(data.tmin)} · احساس دما: ${deg(data.feelsLike)}`,
     `باد: ${fa(data.wind)} کیلومتر/ساعت · احتمال بارش: ${fa(data.rainProb)}٪ · UV: ${fa(data.uv)}`,
     `طلوع ${data.sunrise} · غروب ${data.sunset}`,
   ];
   if (data.evening?.length) {
     lines.push(
       "",
-      `تا شب: ${data.evening.map((s) => `${s.label} تا ${fa(s.temp)}° (بارش ${fa(s.rain)}٪)`).join(" · ")}`,
+      `تا شب: ${data.evening.map((s) => `${s.label} تا ${deg(s.temp)} (بارش ${fa(s.rain)}٪)`).join(" · ")}`,
     );
   }
   if (data.tomorrow) {
     lines.push(
       "",
-      `فردا: ${data.tomorrow.conditionLabel}، ${fa(data.tomorrow.tmax)}°/${fa(data.tomorrow.tmin)}°، احتمال بارش ${fa(data.tomorrow.rainProb)}٪`,
+      `فردا: ${data.tomorrow.conditionLabel}، ${deg(data.tomorrow.tmax)}/${deg(data.tomorrow.tmin)}، احتمال بارش ${fa(data.tomorrow.rainProb)}٪`,
     );
   }
   lines.push("", `💡 ${data.tip}`);
