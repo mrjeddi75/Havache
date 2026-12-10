@@ -328,12 +328,18 @@ export async function sendCardToChat(token, apiBase, chatId, png, caption) {
 }
 
 /** داده‌ی شهر را می‌گیرد و SVG کارت و کپشن را می‌سازد (بدون رندر PNG) */
-export async function fetchWeatherData(city) {
+/** جغرافیای شهر (نام رسمی + مختصات) */
+export async function geocodePlace(city) {
   const geo = await fetchJson(
     `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=fa&format=json`,
   );
   const place = geo.results?.[0];
   if (!place) throw new Error(`شهر «${city}» پیدا نشد.`);
+  return place;
+}
+
+export async function fetchWeatherData(city) {
+  const place = await geocodePlace(city);
 
   const params = new URLSearchParams({
     latitude: String(place.latitude),
@@ -382,17 +388,292 @@ export async function fetchWeatherData(city) {
   return { data, svg: buildCardSvg(data), caption: buildCaption(data) };
 }
 
+/** داده‌ی روزانه‌ی خام چند روز برای پیش‌بینی/هشدار */
+async function fetchDailyRaw(city, days) {
+  const place = await geocodePlace(city);
+  const params = new URLSearchParams({
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    timezone: "Asia/Tehran",
+    forecast_days: String(Math.min(days, 16)),
+    daily:
+      "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max",
+    wind_speed_unit: "kmh",
+  });
+  const raw = await fetchJson(
+    `https://api.open-meteo.com/v1/forecast?${params}`,
+  );
+  return { place, raw };
+}
+
+function dayMeta(iso) {
+  const date = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`);
+  const opts = { timeZone: "Asia/Tehran" };
+  return {
+    weekday: date.toLocaleDateString("fa-IR", { ...opts, weekday: "long" }),
+    dayMonth: date.toLocaleDateString("fa-IR", {
+      ...opts,
+      day: "numeric",
+      month: "long",
+    }),
+  };
+}
+
+/** پیش‌بینی چند روز آینده (از فردا) برای کارت و کپشن */
+export async function fetchForecastData(city, days = 7) {
+  const { place, raw } = await fetchDailyRaw(city, days + 1);
+  const list = [];
+  const total = raw.daily?.time?.length ?? 0;
+  for (let i = 1; i <= days && i < total; i++) {
+    const pick = pickDaily(raw, i);
+    const meta = dayMeta(raw.daily.time[i]);
+    const info = weatherInfo(pick.code);
+    list.push({
+      title: i === 1 ? "فردا" : i === 2 ? "پس‌فردا" : meta.weekday,
+      date: meta.dayMonth,
+      ...pick,
+      conditionLabel: info.label,
+      kind: info.kind,
+    });
+  }
+  return {
+    city: place.name || city,
+    region: [place.admin1, place.country].filter(Boolean).join("، "),
+    dateLabel: formatDateLabel(new Date()),
+    days: list,
+  };
+}
+
+const SNOW_CODES = new Set([71, 73, 75, 77, 79, 85, 86]);
+
+/** هشدارهای آب‌وهوا از روی داده‌ی روزانه (امروز/فردا) */
+export function computeAlerts(days) {
+  const out = [];
+  for (const d of days ?? []) {
+    const add = (level, title, detail) =>
+      out.push({ level, title, detail, label: d.label ?? "" });
+    const code = Number(d.code);
+    const tmax = Number(d.tmax);
+    const tmin = Number(d.tmin);
+    const rain = Number(d.rainProb);
+    const wind = Number(d.wind);
+    const uv = Number(d.uv);
+    if (Number.isFinite(code) && code >= 95) {
+      add(
+        "hazard",
+        "طوفان و رعدوبرق",
+        "از تردد غیرضروری و فضای باز پرهیز کنید",
+      );
+    } else if (SNOW_CODES.has(code)) {
+      add("hazard", "بارش برف", "برف و لغزندگی جاده‌ها پیش‌بینی می‌شود");
+    }
+    if (Number.isFinite(tmax) && tmax >= 35)
+      add("hazard", "گرمای شدید", `بیشینه‌ی دما تا ${deg(tmax)} می‌رسد`);
+    if (Number.isFinite(tmin) && tmin <= -5) {
+      add("hazard", "سرمای شدید", `کمینه‌ی دما تا ${deg(tmin)} پایین می‌آید`);
+    } else if (Number.isFinite(tmin) && tmin <= 0) {
+      add(
+        "warning",
+        "یخبندان شبانه",
+        "دمای شب زیر صفر می‌رود؛ از گیاهان و لوله‌ها محافظت کنید",
+      );
+    }
+    if (Number.isFinite(rain) && rain >= 70)
+      add("warning", "احتمال بارش بالا", `احتمال بارش تا ${fa(rain)}٪`);
+    if (Number.isFinite(wind) && wind >= 50)
+      add("warning", "باد شدید", `سرعت باد تا ${fa(wind)} کیلومتر بر ساعت`);
+    if (Number.isFinite(uv) && uv >= 8)
+      add(
+        "info",
+        "آفتاب شدید",
+        `شاوند UV تا ${fa(uv)}؛ ضدآفتاب و کلاه فراموش نشود`,
+      );
+  }
+  const order = { hazard: 0, warning: 1, info: 2 };
+  return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+/** داده‌ی هشدارهای امروز و فردا برای یک شهر */
+export async function fetchCityAlerts(city) {
+  const { place, raw } = await fetchDailyRaw(city, 2);
+  const days = [];
+  const total = raw.daily?.time?.length ?? 0;
+  for (let i = 0; i < 2 && i < total; i++) {
+    const pick = pickDaily(raw, i);
+    const info = weatherInfo(pick.code);
+    days.push({
+      label: i === 0 ? "امروز" : "فردا",
+      ...pick,
+      conditionLabel: info.label,
+    });
+  }
+  return {
+    city: place.name || city,
+    dateLabel: formatDateLabel(new Date()),
+    days,
+    alerts: computeAlerts(days),
+  };
+}
+
+/** کارت پیش‌بینی چندروزه (۱۰۸۰×حدود ۱۲۵۰) با هویت بصری هواچه */
+export function buildForecastCardSvg(fc) {
+  const rows = (fc.days ?? [])
+    .map((d, i) => {
+      const y = 388 + i * 116;
+      const bg =
+        i % 2 === 0 ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.07)";
+      return `
+  <rect x="60" y="${y}" width="960" height="100" rx="22" fill="${bg}"/>
+  <text x="880" y="${y + 44}" font-family="Vazirmatn" font-size="28" font-weight="700" fill="#ffffff" text-anchor="middle">${d.title}</text>
+  <text x="880" y="${y + 78}" font-family="Vazirmatn" font-size="21" fill="rgba(255,255,255,0.65)" text-anchor="middle">${d.date}</text>
+  ${iconSvg(d.kind, 660, y + 50, 0.42)}
+  <text x="430" y="${y + 62}" font-family="Vazirmatn" font-size="26" fill="rgba(255,255,255,0.85)" text-anchor="middle">${fa(d.rainProb)}٪</text>
+  <text x="185" y="${y + 62}" font-family="Vazirmatn" font-size="30" font-weight="700" fill="#ffffff" text-anchor="middle">${fa(d.tmax)} / ${fa(d.tmin)}</text>`;
+    })
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${388 + (fc.days?.length ?? 0) * 116 + 128}" viewBox="0 0 1080 ${388 + (fc.days?.length ?? 0) * 116 + 128}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0C2E5F"/><stop offset="0.55" stop-color="#1B62C4"/><stop offset="1" stop-color="#2E86E8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="${388 + (fc.days?.length ?? 0) * 116 + 128}" fill="url(#bg)"/>
+  <circle cx="120" cy="980" r="260" fill="rgba(255,255,255,0.05)"/>
+  <circle cx="980" cy="120" r="200" fill="rgba(255,255,255,0.06)"/>
+  <rect x="438" y="40" width="88" height="88" rx="22" fill="#ffffff"/>
+  <g transform="translate(448,50) scale(1.45)">
+    <path d="M8 4a20 20 0 0 1 20 20c0 6-3 9-8 12l2 8-9-5c-9-1-15-7-15-15A20 20 0 0 1 8 4z" fill="#1E6FD9"/>
+    <circle cx="17" cy="17" r="6" fill="#F5A623"/>
+    <path d="M15 27a7 7 0 0 1 1-13.9A9 9 0 0 1 33.5 16H34a6 6 0 0 1 0 12H15z" fill="#ffffff"/>
+  </g>
+  <text x="640" y="102" font-family="Vazirmatn" font-size="46" font-weight="800" fill="#ffffff" text-anchor="middle">هواچه</text>
+  <text x="540" y="152" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.8)" text-anchor="middle">پیش‌بینی چندروزه‌ی آب‌وهوا</text>
+  <rect x="330" y="186" width="420" height="58" rx="29" fill="rgba(255,255,255,0.14)"/>
+  <text x="540" y="225" font-family="Vazirmatn" font-size="28" fill="#ffffff" text-anchor="middle">${fc.dateLabel}</text>
+  <text x="540" y="308" font-family="Vazirmatn" font-size="64" font-weight="800" fill="#ffffff" text-anchor="middle">${fc.city}</text>
+  <text x="880" y="362" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.6)" text-anchor="middle">روز</text>
+  <text x="430" y="362" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.6)" text-anchor="middle">احتمال بارش</text>
+  <text x="185" y="362" font-family="Vazirmatn" font-size="22" fill="rgba(255,255,255,0.6)" text-anchor="middle">بیشینه / کمینه (سانتی‌گراد)</text>
+  ${rows}
+  <text x="540" y="${388 + (fc.days?.length ?? 0) * 116 + 78}" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.65)" text-anchor="middle">mrjeddi75.github.io/Havache</text>
+</svg>`;
+}
+
+/** کپشن متنی پیش‌بینی چندروزه */
+export function buildForecastCaption(fc) {
+  const lines = [
+    `🌤 پیش‌بینی چندروزه هواچه`,
+    `📍 ${fc.city} — ${fc.dateLabel}`,
+    ``,
+  ];
+  for (const d of fc.days ?? []) {
+    lines.push(
+      `${d.title} (${d.date}): ${d.conditionLabel}، ${deg(d.tmax)}/${deg(d.tmin)}، بارش ${fa(d.rainProb)}٪`,
+    );
+  }
+  const winds = (fc.days ?? []).map((d) => Number(d.wind) || 0);
+  if (winds.length) {
+    lines.push(
+      ``,
+      `💨 بیشینه‌ی باد در این مدت: ${fa(Math.max(...winds))} کیلومتر/ساعت`,
+    );
+  }
+  return lines.join("\n");
+}
+
+const ALERT_COLORS = { hazard: "#FF6B6B", warning: "#FFC857", info: "#8ED6FF" };
+
+/** کارت هشدار آب‌وهوا */
+export function buildAlertCardSvg({ city, dateLabel, alerts }) {
+  const rowH = 128;
+  const h = 372 + (alerts?.length ?? 0) * rowH + 96;
+  const rows = (alerts ?? [])
+    .map((a, i) => {
+      const y = 356 + i * rowH;
+      const color = ALERT_COLORS[a.level] ?? ALERT_COLORS.info;
+      return `
+  <rect x="60" y="${y}" width="960" height="112" rx="22" fill="rgba(255,255,255,0.10)"/>
+  <rect x="944" y="${y + 18}" width="58" height="76" rx="16" fill="${color}"/>
+  <text x="836" y="${y + 50}" font-family="Vazirmatn" font-size="29" font-weight="700" fill="#ffffff" text-anchor="middle">${a.title}</text>
+  <text x="836" y="${y + 86}" font-family="Vazirmatn" font-size="21" fill="rgba(255,255,255,0.65)" text-anchor="middle">${a.label}</text>
+  <text x="475" y="${y + 68}" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.85)" text-anchor="middle">${a.detail}</text>`;
+    })
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${h}" viewBox="0 0 1080 ${h}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0C2E5F"/><stop offset="0.55" stop-color="#1B62C4"/><stop offset="1" stop-color="#2E86E8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="${h}" fill="url(#bg)"/>
+  <circle cx="980" cy="120" r="200" fill="rgba(255,255,255,0.06)"/>
+  <rect x="438" y="40" width="88" height="88" rx="22" fill="#ffffff"/>
+  <g transform="translate(448,50) scale(1.45)">
+    <path d="M8 4a20 20 0 0 1 20 20c0 6-3 9-8 12l2 8-9-5c-9-1-15-7-15-15A20 20 0 0 1 8 4z" fill="#1E6FD9"/>
+    <circle cx="17" cy="17" r="6" fill="#F5A623"/>
+    <path d="M15 27a7 7 0 0 1 1-13.9A9 9 0 0 1 33.5 16H34a6 6 0 0 1 0 12H15z" fill="#ffffff"/>
+  </g>
+  <text x="640" y="102" font-family="Vazirmatn" font-size="46" font-weight="800" fill="#ffffff" text-anchor="middle">هواچه</text>
+  <text x="540" y="152" font-family="Vazirmatn" font-size="24" fill="rgba(255,255,255,0.8)" text-anchor="middle">هشدار آب‌وهوا</text>
+  <rect x="330" y="186" width="420" height="58" rx="29" fill="rgba(255,255,255,0.14)"/>
+  <text x="540" y="225" font-family="Vazirmatn" font-size="28" fill="#ffffff" text-anchor="middle">${dateLabel}</text>
+  <text x="540" y="306" font-family="Vazirmatn" font-size="52" font-weight="800" fill="#ffffff" text-anchor="middle">${city}</text>
+  ${rows}
+  <text x="540" y="${h - 44}" font-family="Vazirmatn" font-size="23" fill="rgba(255,255,255,0.6)" text-anchor="middle">mrjeddi75.github.io/Havache</text>
+</svg>`;
+}
+
+/** کپشن متنی هشدارها */
+export function buildAlertCaption({ city, dateLabel, alerts }) {
+  const icon = { hazard: "🔴", warning: "🟠", info: "🔵" };
+  const lines = [`⚠️ هشدار آب‌وهوا`, `📍 ${city} — ${dateLabel}`, ``];
+  for (const a of alerts ?? []) {
+    lines.push(`${icon[a.level] ?? "🔵"} ${a.label}: ${a.title} — ${a.detail}`);
+  }
+  lines.push("", `💡 پیش از بیرون رفتن، وضعیت را دوباره بررسی کنید.`);
+  return lines.join("\n");
+}
+
 export const HELP_TEXT = `سلام! من هواچه‌ام 🌤
 نام هر شهری را بنویس تا کارت آب‌و هوایش را همین‌جا برایت بفرستم.
 
 مثال: تبریز
+
+📌 اشتراک روزانه:
+/subscribe تبریز — هر صبح کارت همان شهر را برایت بفرستم
+/unsubscribe — لغو اشتراک
+/status — وضعیت اشتراک
+
 می‌توانی چند شهر پشت سر هم بپرسی.`;
 
 /** نوع پیام کاربر را مشخص می‌کند */
 export function classifyText(text) {
   const t = String(text ?? "").trim();
   if (!t) return { kind: "ignore" };
-  if (t.startsWith("/")) return { kind: "help" };
+  if (t.startsWith("/")) {
+    const m = t.match(/^\/(\S+)\s*([\s\S]*)$/);
+    const cmd = (m?.[1] ?? "").toLowerCase();
+    const rest = (m?.[2] ?? "").trim();
+    if (cmd === "sub" || cmd === "subscribe") {
+      return rest ? { kind: "subscribe", city: rest } : { kind: "substatus" };
+    }
+    if (
+      cmd === "unsub" ||
+      cmd === "unsubscribe" ||
+      cmd === "stop" ||
+      cmd === "leave"
+    ) {
+      return { kind: "unsubscribe" };
+    }
+    if (cmd === "status") return { kind: "substatus" };
+    return { kind: "help" };
+  }
+  if (t === "لغو اشتراک" || t === "لغو") return { kind: "unsubscribe" };
+  if (t === "اشتراک من" || t === "اشتراک") return { kind: "substatus" };
+  if (t.startsWith("اشتراک ")) {
+    const city = t.slice("اشتراک ".length).trim();
+    return city ? { kind: "subscribe", city } : { kind: "substatus" };
+  }
   if (t.length > 60) return { kind: "help" };
   return { kind: "city", city: t };
 }

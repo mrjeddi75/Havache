@@ -82,7 +82,40 @@ free Cloudflare account:
    it registers the Bale webhook (`/deactivate` removes it).
 
 The worker answers `/start` with help text and any short text with that city's
-weather card. `GET /` is a health check.
+weather card. `GET /` is a health check. `/subscribe <city>`, `/unsubscribe`
+and `/status` manage a personal daily subscription (see below); `GET
+/subscribers` (guarded by the `x-bot-token` header) serves the subscriber list
+to the daily workflow.
+
+### Noon forecast card
+
+`.github/workflows/noon-forecast.yml` sends a 7-day forecast card (next
+7 days, from tomorrow) to the channel every day at **12:00 Tehran time**
+(with a 12:30 fallback slot and same-day dedup) using
+`scripts/send-forecast.mjs`. The card and caption are built in
+`weather-core.mjs` (`buildForecastCardSvg` / `buildForecastCaption`).
+
+### Weather alerts
+
+`.github/workflows/weather-alerts.yml` checks today + tomorrow at 07:00 and
+20:00 Tehran time (each with a fallback slot) and posts an alert card to the
+channel **only when there are alerts** — storm/thunderstorm, snow, frost
+(night below zero), severe frost (≤ −5), heat (≥ 35), heavy rain (≥ 70%),
+strong wind (≥ 50 km/h) or high UV (≥ 8). Same-day duplicate alert sets are
+skipped via a small state cache (`scripts/send-alerts.mjs`,
+`computeAlerts` in `weather-core.mjs`).
+
+### Personal subscription (daily card for your own city)
+
+In the bot chat: `/subscribe <city>` (or «اشتراک <city>») — every morning the
+daily workflow sends that city's card to your private chat;
+`/unsubscribe` («لغو اشتراک») cancels; `/status` («اشتراک من») shows the
+current subscription. Requires a Cloudflare **Workers KV** namespace bound as
+`SUBS` on the worker (Workers → KV → create namespace → your worker →
+Settings → Bindings → add `SUBS`), then redeploy. Without the binding the bot
+replies that subscriptions are not enabled yet. The daily workflow
+(`scripts/send-personal-cards.mjs`) fetches the list from `GET /subscribers`
+and renders one card per subscriber.
 
 ## Features
 

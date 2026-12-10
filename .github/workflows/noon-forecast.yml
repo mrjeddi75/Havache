@@ -1,0 +1,68 @@
+name: Noon forecast card
+
+on:
+  schedule:
+    - cron: "30 8 * * *" # 12:00 به وقت تهران (UTC+3:30)
+    - cron: "0 9 * * *" # 12:30 تهران — اسلات جبرانی اگر اولی اجرا نشد
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "شهر (اختیاری — پیش‌فرض از متغیر WEATHER_CITY)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    env:
+      # کلیدها را در Settings → Secrets and variables → Actions اضافه کنید
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID || '@havache' }}
+      WEATHER_CITY: ${{ inputs.city || vars.WEATHER_CITY || 'تبریز' }}
+      # برای تلگرام: https://api.telegram.org/bot
+      BOT_API_BASE: ${{ vars.BOT_API_BASE || 'https://tapi.bale.ai/bot' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Skip if an earlier scheduled run already sent today
+        id: dedup
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          SINCE="$(date -u +%Y-%m-%dT00:00:00Z)"
+          WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/noon-forecast.yml" --jq .id 2>/dev/null)
+          COUNT=0
+          if [ -n "$WF_ID" ]; then
+            COUNT=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs" \
+              -f event=schedule -f "created=>=${SINCE}" -f per_page=30 \
+              --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length" 2>/dev/null)
+          fi
+          set -e
+          case "$COUNT" in
+            ''|*[!0-9]*) COUNT=0 ;;
+          esac
+          if [ "$COUNT" -gt 0 ]; then
+            echo "earlier=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::اجرای زمان‌بندی‌شده‌ی دیگری امروز پیش‌بینی را فرستاده یا در حال ارسال است — از ارسال دوم صرف‌نظر شد."
+          else
+            echo "earlier=false" >> "$GITHUB_OUTPUT"
+            if [ -z "$WF_ID" ]; then
+              echo "::warning::بررسی اجرای قبلی ممکن نشد؛ کارت ارسال می‌شود (خطر کمِ ارسال دوباره)."
+            fi
+          fi
+      - name: Send noon forecast card
+        if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' && steps.dedup.outputs.earlier != 'true' }}
+        run: node scripts/send-forecast.mjs
+      - name: Skipped notice (secrets not configured)
+        if: ${{ (env.BOT_TOKEN == '' || env.CHAT_ID == '') && steps.dedup.outputs.earlier != 'true' }}
+        run: echo "::notice::BOT_TOKEN/CHAT_ID تنظیم نشده‌اند — پیش‌بینی ظهر فعلاً ارسال نمی‌شود."

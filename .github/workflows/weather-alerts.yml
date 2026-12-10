@@ -1,0 +1,53 @@
+name: Weather alerts
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 07:00 تهران — بررسی امروز/فردا
+    - cron: "0 4 * * *" # 07:30 تهران — اسلات جبرانی
+    - cron: "30 16 * * *" # 20:00 تهران — بررسی شبانه
+    - cron: "0 17 * * *" # 20:30 تهران — اسلات جبرانی
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "شهر (اختیاری — پیش‌فرض از متغیر WEATHER_CITY)"
+        required: false
+        default: ""
+      force:
+        description: "حتی اگر هشدار امروز فرستاده شده، دوباره بفرست"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    env:
+      # کلیدها را در Settings → Secrets and variables → Actions اضافه کنید
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID || '@havache' }}
+      WEATHER_CITY: ${{ inputs.city || vars.WEATHER_CITY || 'تبریز' }}
+      # برای تلگرام: https://api.telegram.org/bot
+      BOT_API_BASE: ${{ vars.BOT_API_BASE || 'https://tapi.bale.ai/bot' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Restore alerts state (dedup same-day repeats)
+        if: ${{ inputs.force != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: dist/alerts-state.json
+          key: alerts-state-${{ github.run_id }}
+          restore-keys: |
+            alerts-state-
+      - name: Send weather alerts (only when there are alerts)
+        if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' }}
+        run: node scripts/send-alerts.mjs
+      - name: Skipped notice (secrets not configured)
+        if: ${{ env.BOT_TOKEN == '' || env.CHAT_ID == '' }}
+        run: echo "::notice::BOT_TOKEN/CHAT_ID تنظیم نشده‌اند — هشدارها فعلاً ارسال نمی‌شوند."

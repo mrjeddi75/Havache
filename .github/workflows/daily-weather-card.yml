@@ -63,6 +63,11 @@ jobs:
       - name: Send daily weather card
         if: ${{ env.BOT_TOKEN != '' && env.CHAT_ID != '' && steps.dedup.outputs.earlier != 'true' }}
         run: node scripts/send-daily-weather.mjs
+      - name: Send personal subscription cards
+        if: ${{ env.BOT_TOKEN != '' && steps.dedup.outputs.earlier != 'true' }}
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://havache.mrjeddi75.workers.dev' }}
+        run: node scripts/send-personal-cards.mjs
       - name: Skipped notice (secrets not configured)
         if: ${{ (env.BOT_TOKEN == '' || env.CHAT_ID == '') && steps.dedup.outputs.earlier != 'true' }}
         run: echo "::notice::BOT_TOKEN/CHAT_ID تنظیم نشده‌اند — کارت صبحگاهی فعلاً ارسال نمی‌شود."

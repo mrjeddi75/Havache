@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   assembleData,
+  buildAlertCaption,
+  buildAlertCardSvg,
   buildCaption,
+  buildForecastCaption,
+  buildForecastCardSvg,
+  classifyText,
+  computeAlerts,
   deg,
   buildCardSvg,
   formatDateLabel,
@@ -194,5 +200,150 @@ describe("formatDateLabel", () => {
     expect(label).toContain("آذر");
     expect(label).toContain("۱۴۰۵");
     expect(label).not.toContain("،");
+  });
+});
+
+describe("computeAlerts — موتور هشدار", () => {
+  it("هشدارهای خطر/اخطار/اطلاع را با ترتیب درست می‌سازد", () => {
+    const alerts = computeAlerts([
+      {
+        label: "امروز",
+        code: 61,
+        tmax: 36,
+        tmin: -2,
+        rainProb: 80,
+        wind: 55,
+        uv: 9,
+      },
+      {
+        label: "فردا",
+        code: 95,
+        tmax: 10,
+        tmin: -7,
+        rainProb: 40,
+        wind: 20,
+        uv: 1,
+      },
+    ]);
+    const titles = alerts.map((a) => a.title);
+    expect(titles).toContain("گرمای شدید");
+    expect(titles).toContain("طوفان و رعدوبرق");
+    expect(titles).toContain("سرمای شدید");
+    expect(titles).toContain("یخبندان شبانه");
+    expect(alerts[0].level).toBe("hazard");
+    expect(alerts.at(-1)!.level).toBe("info");
+  });
+
+  it("روز آرام هشداری ندارد و برف جداگانه گزارش می‌شود", () => {
+    expect(
+      computeAlerts([
+        {
+          label: "امروز",
+          code: 1,
+          tmax: 20,
+          tmin: 9,
+          rainProb: 10,
+          wind: 8,
+          uv: 3,
+        },
+        {
+          label: "فردا",
+          code: 71,
+          tmax: -1,
+          tmin: -3,
+          rainProb: 30,
+          wind: 10,
+          uv: 1,
+        },
+      ]).map((a) => a.title),
+    ).toEqual(["بارش برف", "یخبندان شبانه"]);
+    expect(computeAlerts([])).toEqual([]);
+    expect(computeAlerts(null)).toEqual([]);
+  });
+});
+
+describe("classifyText — فرمان‌های اشتراک", () => {
+  it("subscribe/unsubscribe/status را تشخیص می‌دهد", () => {
+    expect(classifyText("/subscribe تبریز")).toEqual({
+      kind: "subscribe",
+      city: "تبریز",
+    });
+    expect(classifyText("/sub")).toEqual({ kind: "substatus" });
+    expect(classifyText("/unsub")).toEqual({ kind: "unsubscribe" });
+    expect(classifyText("اشتراک تبریز")).toEqual({
+      kind: "subscribe",
+      city: "تبریز",
+    });
+    expect(classifyText("لغو اشتراک")).toEqual({ kind: "unsubscribe" });
+    expect(classifyText("اشتراک من")).toEqual({ kind: "substatus" });
+    expect(classifyText("/start")).toEqual({ kind: "help" });
+    expect(classifyText("تبریز")).toEqual({ kind: "city", city: "تبریز" });
+    expect(classifyText("")).toEqual({ kind: "ignore" });
+  });
+});
+
+describe("کارت‌های پیش‌بینی و هشدار", () => {
+  const fc = {
+    city: "تبریز",
+    region: "آذربایجان شرقی، ایران",
+    dateLabel: "شنبه ۱۵ آذر ۱۴۰۵",
+    days: [
+      {
+        title: "فردا",
+        date: "۱۶ آذر",
+        tmax: 12,
+        tmin: 3,
+        rainProb: 20,
+        wind: 15,
+        uv: 2,
+        code: 1,
+        conditionLabel: "صاف",
+        kind: "sunny",
+      },
+      {
+        title: "پس‌فردا",
+        date: "۱۷ آذر",
+        tmax: 9,
+        tmin: 1,
+        rainProb: 60,
+        wind: 25,
+        uv: 1,
+        code: 61,
+        conditionLabel: "بارانی",
+        kind: "rain",
+      },
+    ],
+  };
+  const alertsData = {
+    city: "تبریز",
+    dateLabel: "شنبه ۱۵ آذر ۱۴۰۵",
+    alerts: [
+      {
+        level: "warning",
+        title: "یخبندان شبانه",
+        detail: "دمای شب زیر صفر می‌رود",
+        label: "امروز",
+      },
+    ],
+  };
+
+  it("کارت و کپشن پیش‌بینی ساخته می‌شوند و درجه چسبیده به عدد است", () => {
+    const svg = buildForecastCardSvg(fc);
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("تبریز");
+    expect(svg).toContain("پیش‌بینی چندروزه");
+    const caption = buildForecastCaption(fc);
+    expect(caption).toContain("فردا");
+    expect(caption).toContain("\u2066۱۲°\u2069");
+    expect(caption).toContain("بارش ۲۰٪");
+  });
+
+  it("کارت و کپشن هشدار ساخته می‌شوند", () => {
+    const svg = buildAlertCardSvg(alertsData);
+    expect(svg).toContain("هشدار آب‌وهوا");
+    expect(svg).toContain("یخبندان شبانه");
+    const caption = buildAlertCaption(alertsData);
+    expect(caption).toContain("⚠️");
+    expect(caption).toContain("امروز: یخبندان شبانه");
   });
 });

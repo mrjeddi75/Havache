@@ -82,13 +82,6 @@ async function handleUpdate(update, env) {
   const apiBase = env.BOT_API_BASE || "https://tapi.bale.ai/bot";
   const action = classifyText(text);
   if (action.kind === "ignore") return;
-  if (action.kind === "help") {
-    await baleCall(env.BOT_TOKEN, apiBase, "sendMessage", {
-      chat_id: chatId,
-      text: HELP_TEXT,
-    });
-    return;
-  }
   const short = (e) => {
     if (e instanceof Error) return String(e.message || e).slice(0, 140);
     if (e instanceof ArrayBuffer) return `ArrayBuffer(${e.byteLength} بایت)`;
@@ -98,6 +91,65 @@ async function handleUpdate(update, env) {
   };
   const reply = (text) =>
     baleCall(env.BOT_TOKEN, apiBase, "sendMessage", { chat_id: chatId, text });
+
+  if (action.kind === "help") {
+    await reply(HELP_TEXT);
+    return;
+  }
+
+  const subKey = `sub:${chatId}`;
+  if (action.kind === "unsubscribe") {
+    if (!env.SUBS) {
+      await reply("قابلیت اشتراک هنوز فعال نیست.");
+      return;
+    }
+    const had = await env.SUBS.get(subKey);
+    await env.SUBS.delete(subKey);
+    await reply(
+      had
+        ? "اشتراکت لغو شد. ✅ هر وقت خواستی دوباره /subscribe بزن."
+        : "فعلاً اشتراکی نداشتی. برای فعال‌کردن: /subscribe نام‌شهر",
+    );
+    return;
+  }
+  if (action.kind === "substatus") {
+    if (!env.SUBS) {
+      await reply("قابلیت اشتراک هنوز فعال نیست.");
+      return;
+    }
+    const cur = await env.SUBS.get(subKey, "json");
+    await reply(
+      cur?.city
+        ? `اشتراک فعال: شهر «${cur.city}» 📌 هر صبح کارتش را می‌فرستم.\nبرای لغو: /unsubscribe`
+        : "فعلاً اشتراکی نداری.\nبرای فعال‌کردن: /subscribe نام‌شهر",
+    );
+    return;
+  }
+  if (action.kind === "subscribe") {
+    if (!env.SUBS) {
+      await reply("قابلیت اشتراک هنوز فعال نیست.");
+      return;
+    }
+    try {
+      const { data } = await fetchWeatherData(action.city);
+      await env.SUBS.put(
+        subKey,
+        JSON.stringify({
+          chatId,
+          city: data.city,
+          since: new Date().toISOString(),
+        }),
+      );
+      await reply(
+        `اشتراک شهر «${data.city}» فعال شد. ✅ هر صبح کارتش را برایت می‌فرستم.\nبرای لغو: /unsubscribe`,
+      );
+    } catch (error) {
+      console.error("subscribe:", String(error));
+      await reply(`ثبت اشتراک نشد: ${short(error)}`);
+      return;
+    }
+    // کارت همین شهر هم برای کاربر فرستاده می‌شود
+  }
 
   let data, caption, svg;
   try {
@@ -159,6 +211,31 @@ export default {
     if (request.method === "GET" && url.pathname === "/deactivate") {
       const res = await baleCall(env.BOT_TOKEN, apiBase, "deleteWebhook", {});
       return text(res.ok ? "وب‌هوک برداشته شد." : "خطا در برداشتن وب‌هوک.");
+    }
+
+    if (request.method === "GET" && url.pathname === "/subscribers") {
+      const provided = request.headers.get("x-bot-token") || "";
+      if (!env.BOT_TOKEN || provided !== env.BOT_TOKEN) {
+        return new Response("forbidden", { status: 403 });
+      }
+      if (!env.SUBS) {
+        return new Response(
+          JSON.stringify({ ok: true, enabled: false, subscribers: [] }),
+          { headers: { "content-type": "application/json" } },
+        );
+      }
+      const list = await env.SUBS.list({ prefix: "sub:" });
+      const subscribers = [];
+      for (const key of (list.keys ?? []).slice(0, 500)) {
+        const value = await env.SUBS.get(key.name, "json");
+        if (value?.chatId != null && value?.city) {
+          subscribers.push({ chatId: value.chatId, city: value.city });
+        }
+      }
+      return new Response(
+        JSON.stringify({ ok: true, enabled: true, subscribers }),
+        { headers: { "content-type": "application/json" } },
+      );
     }
 
     if (request.method === "GET") return text("هواچه زنده است 🌤");
